@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
           ref: refs/tags/${{ env.TAG }}
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libtss2-dev rpm libarchive-tools zstd python3-yaml
-      - uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037 # v2.87.32
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: just@1.59.0
       # Pinned release, checksum-verified; keep the version in step with mise.toml and harness/Containerfile.
