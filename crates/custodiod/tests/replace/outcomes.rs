@@ -37,12 +37,12 @@ fn replace_mismatch_changes_nothing() -> TestResult {
     })
 }
 
-fn rsa_public_of(cert: &[u8]) -> Result<rsa::RsaPublicKey, Box<dyn std::error::Error>> {
+fn rsa_public_of(cert: &[u8]) -> Result<rsa::PublicKey, Box<dyn std::error::Error>> {
     use rsa::pkcs8::DecodePublicKey;
     use x509_cert::der::{Decode, Encode};
     let cert = x509_cert::Certificate::from_der(cert)?;
     let spki = cert.tbs_certificate().subject_public_key_info().to_der()?;
-    Ok(rsa::RsaPublicKey::from_public_key_der(&spki)?)
+    Ok(rsa::PublicKey::from_public_key_der(&spki)?)
 }
 
 fn ec_public_of(cert: &[u8]) -> Result<p256::ecdsa::VerifyingKey, Box<dyn std::error::Error>> {

@@ -14,7 +14,7 @@ use p256::ecdsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
 use p256::ecdsa::{Signature, SigningKey};
 use pkcs8::EncodePrivateKey;
 use rsa::traits::{PublicKeyParts, SignatureScheme};
-use rsa::{BoxedUint, Pkcs1v15Sign, Pss, RsaPrivateKey};
+use rsa::{BoxedUint, Pkcs1v15Sign, PrivateKey, Pss};
 use secrecy::SecretSlice;
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use tss_esapi::structures::Public;
@@ -31,9 +31,9 @@ use crate::tpm::{OpenError, Session, TpmAccess, wrap};
 
 const HASHES: [PssHash; 3] = [PssHash::Sha256, PssHash::Sha384, PssHash::Sha512];
 
-fn rsa_software() -> &'static RsaPrivateKey {
-    static KEY: OnceLock<RsaPrivateKey> = OnceLock::new();
-    KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rng(), 2048).unwrap())
+fn rsa_software() -> &'static PrivateKey {
+    static KEY: OnceLock<PrivateKey> = OnceLock::new();
+    KEY.get_or_init(|| PrivateKey::new(&mut rand::rng(), 2048).unwrap())
 }
 
 fn p256_software() -> SigningKey {

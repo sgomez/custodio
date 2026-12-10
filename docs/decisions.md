@@ -51,11 +51,11 @@ Format: a title and three short bullets, a couple of lines each:
 - Why: pure Rust (OpenSSL is banned); `localKeyId` is attacker-controlled input.
 - Rejected: `pkcs12` with `rsa`/`p256` directly (more code); trusting `localKeyId`.
 
-## 2026-10-27 — RSA crate and RUSTSEC-2023-0071
-- Decision: `rsa` pinned to `=0.10.0-rc.19`, RUSTSEC-2023-0071 (Marvin) ignored in `deny.toml` with
-  its justification. PSS offers SHA-256/384/512, not SHA-1.
-- Why: no fixed release exists; each signature needs a polkit approval, so timing samples cannot be
-  gathered at scale; blinding is on; a same-uid attacker is out of scope.
+## 2026-10-27 — RSA crate (updated 2026-12-10)
+- Decision: `rsa` pinned to `=0.10.0`, with the `pkcs1v15` feature. PSS offers SHA-256/384/512, not
+  SHA-1. No `deny.toml` exception: 0.10.0 fixes RUSTSEC-2023-0071 (Marvin).
+- Why: the pin keeps a crypto crate from moving without review; until 0.10.0 the rc was accepted
+  under the Marvin exception because each signature needs a polkit approval.
 - Rejected: OpenSSL (banned); `sad-rsa` (unknown fork); no RSA (SPEC requires it).
 
 ## 2026-10-27 — polkit fails closed

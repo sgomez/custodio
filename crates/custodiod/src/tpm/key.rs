@@ -9,7 +9,7 @@ use std::fmt;
 use p256::SecretKey;
 use p256::elliptic_curve::sec1::ToSec1Point;
 use pkcs8::DecodePrivateKey;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use rsa::traits::{PrivateKeyParts, PublicKeyParts};
 use secrecy::{ExposeSecret, SecretSlice};
 use zeroize::Zeroizing;
@@ -93,7 +93,7 @@ impl ImportKey {
         let kind = classify(der).map_err(|_| KeyRefusal::Unsupported)?;
         let material = match kind {
             KeyKind::Rsa2048 => {
-                let key = RsaPrivateKey::from_pkcs8_der(der).map_err(|_| KeyRefusal::Malformed)?;
+                let key = PrivateKey::from_pkcs8_der(der).map_err(|_| KeyRefusal::Malformed)?;
                 if padded(key.e().to_be_bytes().as_ref(), 4) != Some(vec![0, 1, 0, 1]) {
                     return Err(KeyRefusal::RsaExponent);
                 }

@@ -77,12 +77,12 @@ fn concurrent_deletes_run_one_at_a_time() -> TestResult {
     })
 }
 
-fn rsa_public() -> Result<rsa::RsaPublicKey, Box<dyn std::error::Error>> {
+fn rsa_public() -> Result<rsa::PublicKey, Box<dyn std::error::Error>> {
     let key =
         custodiod::import::parse_p12(RSA_P12, &secrecy::SecretString::from(PASSWORD.to_owned()))?
             .key;
     Ok(
-        rsa::RsaPrivateKey::from_pkcs8_der(secrecy::ExposeSecret::expose_secret(&key))?
+        rsa::PrivateKey::from_pkcs8_der(secrecy::ExposeSecret::expose_secret(&key))?
             .to_public_key(),
     )
 }

@@ -12,7 +12,7 @@ use custodio_pkcs11::composed::{Composed, DigestHasher, Hash, KeyType, sign_inpu
 use custodiod::import::parse_p12;
 use custodiod::sign::{Mechanism, sign};
 use rsa::pkcs8::{DecodePrivateKey, EncodePublicKey};
-use rsa::{RsaPrivateKey, RsaPublicKey};
+use rsa::{PrivateKey, PublicKey};
 use secrecy::{ExposeSecret, SecretSlice, SecretString};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -50,8 +50,8 @@ fn service_sign(
     Ok(sign(key, mechanism, &sign_input(composed, &h))?)
 }
 
-fn rsa_public(key: &SecretSlice<u8>) -> Result<RsaPublicKey, Box<dyn Error>> {
-    Ok(RsaPrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key())
+fn rsa_public(key: &SecretSlice<u8>) -> Result<PublicKey, Box<dyn Error>> {
+    Ok(PrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key())
 }
 
 fn p256_public(key: &SecretSlice<u8>) -> Result<p256::ecdsa::VerifyingKey, Box<dyn Error>> {

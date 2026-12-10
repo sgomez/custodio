@@ -8,7 +8,7 @@ use custodiod::sign::{Mechanism, PssHash, SignError, sign};
 use p256::ecdsa::signature::hazmat::PrehashVerifier;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use pkcs8::{DecodePrivateKey, EncodePrivateKey};
-use rsa::{Pkcs1v15Sign, Pss, RsaPrivateKey};
+use rsa::{Pkcs1v15Sign, PrivateKey, Pss};
 use secrecy::{ExposeSecret, SecretSlice, SecretString};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 
@@ -54,7 +54,7 @@ fn rsa_pkcs_with_digest_info_verifies_as_sha256() -> TestResult {
     let mut info = SHA256_DIGEST_INFO.to_vec();
     info.extend_from_slice(&digest);
     let sig = sign(&key, Mechanism::RsaPkcs, &info)?;
-    let public = RsaPrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key();
+    let public = PrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key();
     public.verify(Pkcs1v15Sign::new::<Sha256>(), &digest, &sig)?;
     assert_eq!(sig.len(), 256);
     Ok(())
@@ -74,7 +74,7 @@ fn rsa_pkcs_rejects_oversized_data() -> TestResult {
 #[test]
 fn rsa_pss_round_trips_for_each_hash() -> TestResult {
     let key = fixture_key("rsa2048")?;
-    let public = RsaPrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key();
+    let public = PrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key();
     let msg = b"message to sign";
 
     let d = Sha256::digest(msg);
@@ -123,7 +123,7 @@ fn rsa_pss_is_randomized_and_zero_salt_is_deterministic() -> TestResult {
 #[test]
 fn rsa_pss_signature_does_not_verify_for_other_digest() -> TestResult {
     let key = fixture_key("rsa2048")?;
-    let public = RsaPrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key();
+    let public = PrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key();
     let mech = Mechanism::RsaPkcsPss {
         hash: PssHash::Sha256,
         salt_len: 32,

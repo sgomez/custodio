@@ -185,17 +185,17 @@ fn delete_asks(f: &Fixture) -> usize {
         .count()
 }
 
-fn rsa_public() -> Result<rsa::RsaPublicKey, Box<dyn Error>> {
+fn rsa_public() -> Result<rsa::PublicKey, Box<dyn Error>> {
     let key =
         custodiod::import::parse_p12(RSA_P12, &secrecy::SecretString::from(PASSWORD.to_owned()))?
             .key;
     Ok(
-        rsa::RsaPrivateKey::from_pkcs8_der(secrecy::ExposeSecret::expose_secret(&key))?
+        rsa::PrivateKey::from_pkcs8_der(secrecy::ExposeSecret::expose_secret(&key))?
             .to_public_key(),
     )
 }
 
-fn verifies(public: &rsa::RsaPublicKey, sig: &[u8]) -> TestResult {
+fn verifies(public: &rsa::PublicKey, sig: &[u8]) -> TestResult {
     public.verify(rsa::Pkcs1v15Sign::new::<sha2::Sha256>(), &digest(), sig)?;
     Ok(())
 }

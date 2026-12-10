@@ -22,7 +22,7 @@ use custodiod::store::{KeyStore, Kind, Protected, Record};
 use custodiod::tpm::open::NoTpm;
 use p256::ecdsa::signature::hazmat::PrehashVerifier;
 use rsa::pkcs8::DecodePublicKey;
-use rsa::{Pkcs1v15Sign, RsaPublicKey};
+use rsa::{Pkcs1v15Sign, PublicKey};
 use secrecy::SecretString;
 use x509_cert::Certificate;
 use x509_cert::der::{Decode, Encode};
@@ -299,7 +299,7 @@ fn signs_own_key() -> TestResult {
         .verify_prehash(&digest, &p256::ecdsa::Signature::from_slice(&sig)?)?;
     let data = [3u8; 40];
     let sig = rig.sign(&c, "rsa", CKM_RSA_PKCS, &data)?;
-    let public = RsaPublicKey::from_public_key_der(&spki_of(&cert_of(&rig, &c, "rsa")?)?)?;
+    let public = PublicKey::from_public_key_der(&spki_of(&cert_of(&rig, &c, "rsa")?)?)?;
     public.verify(Pkcs1v15Sign::new_unprefixed(), &data, &sig)?;
     Ok(())
 }

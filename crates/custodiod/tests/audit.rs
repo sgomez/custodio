@@ -62,9 +62,8 @@ fn outcome_signed() -> TestResult {
             &secrecy::SecretString::from(common::PASSWORD.to_owned()),
         )?
         .key;
-        let public =
-            rsa::RsaPrivateKey::from_pkcs8_der(secrecy::ExposeSecret::expose_secret(&key))?
-                .to_public_key();
+        let public = rsa::PrivateKey::from_pkcs8_der(secrecy::ExposeSecret::expose_secret(&key))?
+            .to_public_key();
         public.verify(rsa::Pkcs1v15Sign::new::<sha2::Sha256>(), &digest(), &sig)?;
         let entries = sink.entries();
         assert_eq!(entries.len(), 1);

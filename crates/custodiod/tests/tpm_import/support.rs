@@ -101,7 +101,7 @@ impl TestKey {
             &pem,
         );
         let mut secrets = vec![("pkcs8", pkcs8.clone()), ("traditional", traditional)];
-        if let Ok(key) = rsa::RsaPrivateKey::from_pkcs8_der(&pkcs8) {
+        if let Ok(key) = rsa::PrivateKey::from_pkcs8_der(&pkcs8) {
             for (i, p) in key.primes().iter().enumerate() {
                 secrets.push((
                     if i == 0 { "p" } else { "q" },

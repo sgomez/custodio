@@ -5,7 +5,7 @@
 //! else is not trusted.
 
 use rsa::hazmat::rsa_encrypt;
-use rsa::{BoxedUint, RsaPublicKey};
+use rsa::{BoxedUint, PublicKey};
 use tss_esapi::structures::Public;
 
 use super::TpmSignError;
@@ -52,7 +52,7 @@ pub fn rsa_result(public: &Public, block: &[u8], raw: &[u8]) -> Result<Vec<u8>, 
     }
     let bits = u32::try_from(K * 8).map_err(|_| TpmSignError::Internal)?;
     let n = BoxedUint::from_be_slice(&modulus, bits).map_err(|_| TpmSignError::Internal)?;
-    let key = RsaPublicKey::new(n, BoxedUint::from(u64::from(exponent)))
+    let key = PublicKey::new(n, BoxedUint::from(u64::from(exponent)))
         .map_err(|_| TpmSignError::Internal)?;
     let s = BoxedUint::from_be_slice(&signature, bits).map_err(|_| TpmSignError::BadResult)?;
     let recovered = rsa_encrypt(&key, &s).map_err(|_| TpmSignError::BadResult)?;
