@@ -21,7 +21,7 @@ indexing_slicing = "deny"
 test-seam = []
 
 [dependencies]
-aes = { version = "0.9.3", features = ["zeroize"] }
+aes = { version = "0.9.4", features = ["zeroize"] }
 hmac = { version = "0.13.0", features = ["zeroize"] }
 custodio-client = { path = "../custodio-client", version = "0.9.0" }
 custodio-peer = { path = "../custodio-peer", version = "0.9.0" }
@@ -33,7 +33,7 @@ p256 = { version = "0.14.0", default-features = false, features = [
   "alloc",
 ] }
 pkcs8 = { version = "0.11.0", default-features = false, features = ["alloc"] }
-rand = "0.10.3"
+rand = "0.10.4"
 rsa = { version = "=0.10.0", default-features = false, features = [
   "std",
   "encoding",
@@ -44,8 +44,8 @@ rustix = { version = "1.1.6", features = ["event", "fs", "process"] }
 sd-listen-fds = "0.2.0"
 sec1 = { version = "0.8.1", default-features = false, features = ["der"] }
 secrecy = "0.10.3"
-sha2 = { version = "0.11.1", features = ["zeroize"] }
-x509-cert = { version = "0.3.0", default-features = false }
+sha2 = { version = "0.11.3", features = ["zeroize"] }
+x509-cert = { version = "0.3.1", default-features = false }
 zbus = { version = "6", default-features = false, features = [
   "comms",
   "proxy",
@@ -54,7 +54,7 @@ zbus = { version = "6", default-features = false, features = [
   "p2p",
 ] }
 tss-esapi = { version = "=8.0.0-alpha.4", default-features = false }
-zeroize = "1.9.1"
+zeroize = "1.9.2"
 
 [dev-dependencies]
 custodio-it = { path = "../custodio-it", version = "0.9.0" }

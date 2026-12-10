@@ -11,7 +11,7 @@ workspace = true
 
 # Only tests live here: `custodiod` may be a dependency of this crate, never of the clients.
 [dev-dependencies]
-const-oid = { version = "0.10.2", features = ["db"] }
+const-oid = { version = "0.10.3", features = ["db"] }
 cryptoki = "0.12.1"
 cryptoki-sys = "0.5.0"
 custodio-cli = { path = "../custodio-cli", version = "0.9.0" }
@@ -20,15 +20,15 @@ custodio-pkcs11 = { path = "../custodio-pkcs11", version = "0.9.0", features = [
 custodiod = { path = "../custodiod", version = "0.9.0", features = ["test-seam"] }
 der = { version = "0.8.3", features = ["alloc", "oid"] }
 libc = "0.2.191"
-libloading = "0.8.9"
+libloading = "0.9.1"
 p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "ecdsa"] }
 rsa = { version = "=0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
 secrecy = "0.10.3"
 spki = { version = "0.8.1", default-features = false, features = ["alloc"] }
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 tempfile = "3.27.0"
 tss-esapi = { version = "=8.0.0-alpha.4", default-features = false }
-x509-cert = { version = "0.3.0", default-features = false }
+x509-cert = { version = "0.3.1", default-features = false }
 zbus = { version = "6", default-features = false, features = [
   "comms",
   "proxy",
