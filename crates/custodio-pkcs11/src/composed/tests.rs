@@ -12,7 +12,7 @@ use rsa::pkcs1v15::{Signature as RsaSignature, VerifyingKey as RsaVerifyingKey};
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::sha2::{Digest, Sha256, Sha384, Sha512};
 use rsa::signature::Verifier as _;
-use rsa::{RsaPrivateKey, RsaPublicKey};
+use rsa::{PrivateKey, PublicKey};
 use secrecy::SecretSlice;
 use spki::AlgorithmIdentifierOwned;
 
@@ -294,7 +294,7 @@ fn raw_sign(
     use p256::ecdsa::signature::hazmat::PrehashSigner;
     use secrecy::ExposeSecret;
     if composed.raw() == CKM_RSA_PKCS {
-        let key = RsaPrivateKey::from_pkcs8_der(key.expose_secret())?;
+        let key = PrivateKey::from_pkcs8_der(key.expose_secret())?;
         Ok(key.sign_with_rng(&mut rand::rng(), rsa::Pkcs1v15Sign::new_unprefixed(), input)?)
     } else {
         use p256::pkcs8::DecodePrivateKey as _;
@@ -314,9 +314,9 @@ fn service_sign(
     raw_sign(composed, key, &sign_input(composed, &h))
 }
 
-fn rsa_public(key: &SecretSlice<u8>) -> Result<RsaPublicKey, Box<dyn Error>> {
+fn rsa_public(key: &SecretSlice<u8>) -> Result<PublicKey, Box<dyn Error>> {
     use secrecy::ExposeSecret;
-    Ok(RsaPrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key())
+    Ok(PrivateKey::from_pkcs8_der(key.expose_secret())?.to_public_key())
 }
 
 fn p256_public(key: &SecretSlice<u8>) -> Result<p256::ecdsa::VerifyingKey, Box<dyn Error>> {
@@ -325,7 +325,7 @@ fn p256_public(key: &SecretSlice<u8>) -> Result<p256::ecdsa::VerifyingKey, Box<d
     Ok(*p256::ecdsa::SigningKey::from_pkcs8_der(key.expose_secret())?.verifying_key())
 }
 
-fn rsa_verify(composed: Composed, public: &RsaPublicKey, msg: &[u8], sig: &[u8]) -> bool {
+fn rsa_verify(composed: Composed, public: &PublicKey, msg: &[u8], sig: &[u8]) -> bool {
     let Ok(sig) = RsaSignature::try_from(sig) else {
         return false;
     };

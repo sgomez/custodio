@@ -22,7 +22,7 @@ test-socket-dir = []
 custodio-client = { path = "../custodio-client", version = "0.9.0" }
 cryptoki-sys = "0.5.0"
 libc = "0.2.191"
-pkcs1 = { version = "=0.8.0-rc.5", default-features = false, features = ["alloc"] }
+pkcs1 = { version = "=0.8.0", default-features = false, features = ["alloc"] }
 sha2 = "0.11.1"
 x509-cert = { version = "0.3.0", default-features = false }
 zbus = { version = "6", default-features = false, features = [
@@ -38,10 +38,10 @@ libloading = "0.8.9"
 const-oid = { version = "0.10.2", features = ["db"] }
 der = { version = "0.8.3", features = ["alloc", "oid"] }
 p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "ecdsa", "pkcs8"] }
-rsa = { version = "=0.10.0-rc.19", default-features = false, features = [
+rsa = { version = "=0.10.0", default-features = false, features = [
   "std",
   "encoding",
-  "sha2",
+  "pkcs1v15",
 ] }
 rand = "0.10.3"
 spki = { version = "0.8.1", default-features = false, features = ["alloc"] }

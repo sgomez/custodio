@@ -7,7 +7,7 @@ use rsa::pkcs1v15::{Signature as RsaSignature, VerifyingKey as RsaVerifyingKey};
 use rsa::pkcs8::DecodePublicKey;
 use rsa::sha2::{Digest, Sha256, Sha384, Sha512};
 use rsa::signature::Verifier as _;
-use rsa::{Pkcs1v15Sign, RsaPublicKey};
+use rsa::{Pkcs1v15Sign, PublicKey};
 use x509_cert::Certificate;
 use x509_cert::der::{Decode, Encode};
 
@@ -65,7 +65,7 @@ fn spki_der(cert: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
 }
 
 fn verify_rsa(cert: &[u8], name: &str, msg: &[u8], sig: &[u8]) -> Result<bool, Box<dyn Error>> {
-    let key = RsaPublicKey::from_public_key_der(&spki_der(cert)?)?;
+    let key = PublicKey::from_public_key_der(&spki_der(cert)?)?;
     let sig = RsaSignature::try_from(sig)?;
     Ok(if name.ends_with("sha256") {
         RsaVerifyingKey::<Sha256>::new(key)

@@ -16,7 +16,7 @@ use std::fmt;
 use p256::ecdsa::SigningKey;
 use p256::ecdsa::signature::hazmat::PrehashSigner;
 use pkcs8::DecodePrivateKey;
-use rsa::{Pkcs1v15Sign, Pss, RsaPrivateKey};
+use rsa::{Pkcs1v15Sign, PrivateKey, Pss};
 use secrecy::{ExposeSecret, SecretSlice};
 use sha2::{Sha256, Sha384, Sha512};
 
@@ -99,7 +99,7 @@ pub fn sign(
     let kind = classify(der).map_err(|_| SignError::BadKey)?;
     match (kind, mechanism) {
         (KeyKind::Rsa2048, Mechanism::RsaPkcs) => {
-            let key = RsaPrivateKey::from_pkcs8_der(der).map_err(|_| SignError::BadKey)?;
+            let key = PrivateKey::from_pkcs8_der(der).map_err(|_| SignError::BadKey)?;
             key.sign_with_rng(&mut rand::rng(), Pkcs1v15Sign::new_unprefixed(), data)
                 .map_err(|_| SignError::BadData)
         }
@@ -107,7 +107,7 @@ pub fn sign(
             if data.len() != hash.len() {
                 return Err(SignError::BadData);
             }
-            let key = RsaPrivateKey::from_pkcs8_der(der).map_err(|_| SignError::BadKey)?;
+            let key = PrivateKey::from_pkcs8_der(der).map_err(|_| SignError::BadKey)?;
             let rng = &mut rand::rng();
             match hash {
                 PssHash::Sha256 => {
