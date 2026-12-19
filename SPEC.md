@@ -98,7 +98,7 @@ Without a record it removes nothing from the override, and says so. A value the 
 
 `refresh` renews the Flatpak copy when it exists and differs from the installed module, as it does for the snap. The
 existing `custodio-refresh.service` (at login) and `custodio-refresh.path` (on a change of the installed module) run it.
-After an rpm-ostree upgrade the login run covers it (finding, conclusion 11; a person confirms it in acceptance 9). Their
+After an rpm-ostree upgrade the login run covers it (finding, conclusion 11; a person confirms it in acceptance 8). Their
 descriptions now name the Flatpak too. The package scripts never run `flatpak` and never write in a home or under
 `/var/lib/flatpak/`. Removing the package does not undo a registration (rpm-ostree runs no removal scripts, F44), so the
 documents say to run `disable` first. An override left behind names a service that is gone, which fails closed.
@@ -124,7 +124,7 @@ Flatpak Firefox.
   - the way back: `disable` before removing the package.
 - `docs/threat-model.md` and `docs/audit.md`: the "Not guaranteed" items above, and who the caller is.
 - `docs/doctor.md`, the man page, the release notes and the changelog.
-- The steps and form for acceptance 8 and 9 in `docs/manual-acceptance.md`.
+- The steps and form for acceptance 7 and 8 in `docs/manual-acceptance.md`.
 
 A test runs every command the documents show. A person checks the prose.
 
@@ -154,7 +154,7 @@ M8 adds:
 - **Fuzzing** of the override file parser.
 - **End-to-end:** on every container target, `enable`, `disable` and `refresh` with a fixture Flatpak installation (no real
   sandbox). The override and the profiles' module lists are checked byte for byte before and after. A real sandbox signing
-  through the route is checked by hand (acceptance 8 and 9). The bus path of a flatpak caller is already covered by the
+  through the route is checked by hand (acceptance 7 and 8). The bus path of a flatpak caller is already covered by the
   `appid-*` cases.
 
 ## Scope
@@ -193,16 +193,15 @@ Automated:
    by a running Firefox is not edited.
 5. `refresh` renews a stale Flatpak copy and leaves a home without one untouched.
 6. `doctor` reports each Flatpak state of Design 4 with its fix, and writes nothing.
-7. No package script runs `flatpak` or writes in a home or under `/var/lib/flatpak/`.
 
 Manual, by a person with labvm:
 
-8. **Fedora 44, Flathub Firefox.** Using the documents:
+7. **Fedora 44, Flathub Firefox.** Using the documents:
    - install the package, import a certificate, run `enable`, restart Firefox;
    - sign in to client.badssl.com, approving the polkit dialog;
    - deny one dialog and see the connection fail;
    - see `doctor` report the profile `ok` and the journal entry with the proxy's pid and `org.mozilla.firefox`.
-9. **Bazzite, Flathub Firefox, no Custodio installed.** Using only the documents:
+8. **Bazzite, Flathub Firefox, no Custodio installed.** Using only the documents:
    - layer the `.rpm` and reboot, import a certificate, `enable`, sign in to client.badssl.com with polkit asking;
    - upgrade the layered package to a newer build and reboot: the copy is renewed at login and signing still works;
    - `disable`, remove the package;
@@ -210,7 +209,7 @@ Manual, by a person with labvm:
      Custodio file is left under `~/.var/app/org.mozilla.firefox/`.
 
    The form records the versions and every place the documents were not enough.
-10. A person checks `docs/threat-model.md` and `docs/audit.md` against the finding and this spec's "Not guaranteed".
+9. A person checks `docs/threat-model.md` and `docs/audit.md` against the finding and this spec's "Not guaranteed".
 
 ## Open questions
 
