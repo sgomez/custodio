@@ -138,15 +138,15 @@ only the documentation. Scope and acceptance in `docs/milestones/M7/SPEC.md`; re
 ## M8 — Firefox Flatpak
 
 The Flathub Firefox does not see the host's module (seen on Fedora in F54), and on atomic systems
-such as Bazzite every browser is a Flatpak. Investigation comes first; the route is not chosen yet.
+such as Bazzite every browser is a Flatpak. Route proven by hand on Bazzite and Fedora 44 in
+`docs/findings/M08-flatpak-route.md`; scope and acceptance in `docs/milestones/M8/SPEC.md`.
 
-- Find how the module can reach the sandbox: Flatpak's p11-kit forwarding from the host, a copy of
-  the module through `flatpak override`, or a socket of its own as with the snap.
-- How the module inside the sandbox talks to the service: `--system-talk-name=com.rfirma.Custodio1`
-  or another route, with polkit on the real caller.
-- If a route holds: `custodio` registers it, and an end-to-end test signs from a Flatpak sandbox.
-  Acceptance on Bazzite.
-- If none does: a documented limitation in the README, with the evidence in `docs/findings/`.
+- `custodio setup browsers enable` copies the module into `~/.var/app/org.mozilla.firefox/`,
+  registers it in the app's profiles and adds the per-user override
+  `--system-talk-name=com.rfirma.Custodio1`; `disable` undoes exactly that.
+- `refresh` and `doctor` cover the Flatpak copy and permission.
+- The sandbox reaches every method of the service, each behind polkit; the documents say so.
+- Acceptance by hand on Bazzite and Fedora 44.
 
 ## Unassigned
 
