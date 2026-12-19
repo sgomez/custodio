@@ -34,6 +34,7 @@ pub mod error;
 pub mod failure;
 pub mod fingerprint_cmd;
 pub mod fingerprint_decide;
+pub mod flatpak_override;
 pub mod help;
 pub mod journald_conf;
 pub mod key_ids;
