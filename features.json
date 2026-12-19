@@ -1,0 +1,175 @@
+{
+  "milestone": "M8",
+  "features": [
+    {
+      "id": "F215",
+      "title": "The Flatpak override file: a bounded parser, the add and remove edits, and its fuzz target",
+      "description": "A pure module of custodio-cli (no file system access) reads the GKeyFile text of `~/.local/share/flatpak/overrides/org.mozilla.firefox` with a bounded parser (size, line length and line count limits; an over-limit or malformed file is refused, never partially edited) and returns the effective value of `com.rfirma.Custodio1` in `[System Bus Policy]`. The add edit (SPEC Design 1.3) returns the new bytes and what it did: missing file -> a file with only the group and the key; empty file, or a file with other groups and keys -> the key added (and the group if missing) with every other byte kept, comments, blank lines and key order included; key already `talk` -> unchanged, reported as not added; key `none`, `see`, `own` or any other value -> unchanged, reported as set by the person. The remove edit (Design 2.3) takes the record's facts (added the key, created the file) and returns the new bytes or 'delete the file': the key removed only if added and still `talk`; the group removed only if then empty; the file deleted only if created and then empty; without a record nothing is removed. A second parse of every edit's output gives back the expected value (round trip). Tests in `crates/custodio-cli/tests/flatpak_override.rs` cover every case of the SPEC's harness list for the override edits, including the bytes kept. A new fuzz target `flatpak_override` (in crates/custodio-cli/fuzz) drives the parser and both edits and asserts they never panic and that the remove edit never removes a byte outside Custodio's key and an empty group; it is added to the `fuzz-smoke` recipe's expected list. The new source file is added to the custodio-cli line of the `mutants` recipe.",
+      "depends_on": [],
+      "verify": "just quick && cargo test -p custodio-cli --test flatpak_override --locked && just mutants-diff F215 && just fuzz-build && just lint-fuzz && just fuzz-smoke && grep -qE '^fuzz-smoke expected=\"[^\"]*\\bflatpak_override\\b' justfile",
+      "passes": false
+    },
+    {
+      "id": "F216",
+      "title": "Is the Flatpak Firefox installed, and the record of what `enable` changed",
+      "description": "Two pure decisions of custodio-cli, tested in `crates/custodio-cli/tests/flatpak_detect.rs` and `crates/custodio-cli/tests/flatpak_record.rs`. (1) Detection (SPEC Design 1): `org.mozilla.firefox` is installed when `/var/lib/flatpak/app/org.mozilla.firefox/current/active` or `<home>/.local/share/flatpak/app/org.mozilla.firefox/current/active` exists (system and user installations); the command never runs `flatpak`. Tests cover: neither, system only, user only, both, `active` a dangling link, `active` a regular file, and the branch other than `stable` not counted as installed. (2) The record (Design 1.4, Threat model 'Where the record lives'): its path is `$XDG_STATE_HOME/custodio/` (default `~/.local/state/custodio/` when XDG_STATE_HOME is unset, empty or relative), never under `~/.var/app/`; it stores whether `enable` added the key and whether it created the override file; it is written atomically (temporary file beside it, then rename, mode 0600, directory 0700) and read with a bounded parser that refuses a malformed, oversized or link record as 'no record'. Tests cover the round trip, each refusal, and the path rules. Both new source files are added to the custodio-cli line of the `mutants` recipe.",
+      "depends_on": [],
+      "verify": "just quick && cargo test -p custodio-cli --test flatpak_detect --locked && cargo test -p custodio-cli --test flatpak_record --locked && just mutants-diff F216",
+      "passes": false
+    },
+    {
+      "id": "F217",
+      "title": "`custodio setup browsers enable` covers the Flathub Firefox",
+      "description": "When F216's detection says the app is installed, `custodio setup browsers enable` (SPEC Design 1): copies the installed module to `~/.var/app/org.mozilla.firefox/custodio/libcustodio_pkcs11.so` with the snap copy's rules (written beside the target and renamed; a link or special file at the target or at `custodio/` replaced or refused, never followed into a write); registers that path in every profile under `~/.var/app/org.mozilla.firefox/.mozilla/firefox` and `~/.var/app/org.mozilla.firefox/config/mozilla/firefox` with the existing discovery, lock rule and NSS tooling (a root without `profiles.ini` skipped, a locked profile not edited and reported); applies F215's add edit to the user override file atomically, creating `~/.local/share/flatpak/overrides/` if missing; writes F216's record; and tells the person to restart the Flatpak Firefox. With the key set to another value it leaves the file as is, registers nothing for the app (no copy, no profile entry, no record) and says the Flatpak cannot reach Custodio until they change it. A second run changes nothing and succeeds. With the app absent nothing under `~/.var/app/`, the overrides directory or the state directory is created. Integration tests in `crates/custodio-cli/tests/register_flatpak_enable.rs` run the real command on fixture homes with a Flatpak installation tree (system and user), the app's data directory with both profile roots, and an override file (absent, empty, with other groups and keys, key `talk`, key `none`), and prove SPEC acceptance 1, 2 and 4 for `enable`: bytes of the override kept, profiles' module lists, a planted symlink or FIFO in the app's data directory (at `custodio/`, the copy, a profile root, `pkcs11.txt`) never making it write outside that directory, and a profile held by a running Firefox not edited. The fixture seams are the existing compile-time `fixture-root` ones and never ship (`just fixture-seams`). The new or changed source files are in the custodio-cli line of the `mutants` recipe.",
+      "depends_on": [
+        "F215",
+        "F216"
+      ],
+      "verify": "just quick && cargo test -p custodio-cli --test register_flatpak_enable --locked && cargo test -p custodio-cli --test register_snap --locked && cargo test -p custodio-cli --test register_acceptance --locked && scripts/test-check-fixture-seams.sh && just fixture-seams && just mutants-diff F217",
+      "passes": false
+    },
+    {
+      "id": "F218",
+      "title": "`custodio setup browsers disable` restores what `enable` changed for the Flathub Firefox",
+      "description": "`custodio setup browsers disable` (SPEC Design 2): removes the profile entries under both Flatpak roots that point at a Custodio module; removes the copy, and `~/.var/app/org.mozilla.firefox/custodio/` only if then empty (never following a link, never deleting a directory that holds anything else); applies F215's remove edit following F216's record (key removed only if added and still `talk`, group removed only if then empty, file deleted only if created and then empty); deletes the record. Without a record it removes nothing from the override and says so. Integration tests in `crates/custodio-cli/tests/register_flatpak_disable.rs` prove SPEC acceptance 3 and 4 for `disable`: after `enable` then `disable` the override is byte-identical to before `enable` (or absent if it was absent), the profiles' module lists are as before, and no Custodio file is left under `~/.var/app/org.mozilla.firefox/`; a key the person held before `enable` (already `talk`) survives; a value or entry the person changed in between (key set to `none`, another key added to the group, another group added) survives; a planted symlink or special file in the app's data directory never makes it delete or write outside it; a profile held by a running Firefox is not edited. The new or changed source files are in the custodio-cli line of the `mutants` recipe.",
+      "depends_on": [
+        "F217"
+      ],
+      "verify": "just quick && cargo test -p custodio-cli --test register_flatpak_disable --locked && cargo test -p custodio-cli --test register_flatpak_enable --locked && just mutants-diff F218",
+      "passes": false
+    },
+    {
+      "id": "F219",
+      "title": "`custodio setup browsers refresh` renews the Flatpak copy, and the refresh units name the Flatpak",
+      "description": "`custodio setup browsers refresh` (SPEC Design 3) renews `~/.var/app/org.mozilla.firefox/custodio/libcustodio_pkcs11.so` when it exists and differs from the installed module, with the snap copy's write rules, and creates nothing in a home without one (no copy, no directory, no profile entry, no override change). It logs as the snap refresh does. The `Description=` of `data/systemd-user/custodio-refresh.service` and `custodio-refresh.path` names the Flatpak as well as the snap, and `scripts/check_user_units.py` checks that, with a negative control in `scripts/test-user-refresh-units.sh`. Integration tests in `crates/custodio-cli/tests/register_flatpak_refresh.rs` prove SPEC acceptance 5: a stale copy renewed, an up-to-date copy left untouched (same inode and mtime), a home without a copy left byte-identical, and a planted link at the copy replaced without writing through it. The new or changed source files are in the custodio-cli line of the `mutants` recipe.",
+      "depends_on": [
+        "F217"
+      ],
+      "verify": "just quick && cargo test -p custodio-cli --test register_flatpak_refresh --locked && scripts/test-user-refresh-units.sh && just mutants-diff F219",
+      "passes": false
+    },
+    {
+      "id": "F220",
+      "title": "Package gate: no package script runs `flatpak` or writes in a home or under /var/lib/flatpak",
+      "description": "SPEC acceptance 7 and Design 3. `scripts/check-packages.sh` gains a rule over every maintainer script of the .deb, .rpm and Arch package in target/packages (and the sources in packaging/deb, packaging/rpm, packaging/arch): none runs `flatpak`, and none writes in a home directory (`/home`, `/var/home`, `/root`, `~`, `$HOME`) or under `/var/lib/flatpak/`. The current scripts pass it unchanged. A new `scripts/test-check-packages-flatpak.sh`, on fixture packages built with nfpm as `scripts/test-check-packages-pam.sh` does, has a clean set the gate accepts and one negative control per rule and format (a script calling `flatpak override`, one writing under `/var/lib/flatpak/overrides`, one writing under `/home`), each failing with the rule's words.",
+      "depends_on": [],
+      "verify": "just quick && scripts/test-check-packages-flatpak.sh && scripts/test-check-packages.sh && scripts/test-package-scripts.sh",
+      "passes": false
+    },
+    {
+      "id": "F221",
+      "title": "`custodio doctor` lists the Flatpak profiles in its `profiles` check",
+      "description": "The `profiles` check of `custodio doctor` (SPEC Design 4) lists the profiles under both Flatpak roots like the native and snap ones, read-only, when the app is installed (F216). A Flatpak profile is `FAIL` when the module is not registered in it, when the copy is missing or older than (differs from) the installed module, or when the app lacks the permission; the effective permission is the user override's value if it has the key, else the system override's (`/var/lib/flatpak/overrides/org.mozilla.firefox`), else none. Each `FAIL` names its cause and the fix: `custodio setup browsers enable` and a restart of the Flatpak Firefox. A registered profile with a fresh copy and an effective `talk` is `ok`. With the app absent nothing Flatpak is listed. Tests in `crates/custodio-cli/tests/doctor_flatpak_decide.rs` cover each state of the decision (registered/not, copy missing/stale/fresh, user `talk`/`none`/absent crossed with system `talk`/`none`/absent) and integration tests in `crates/custodio-cli/tests/doctor_flatpak.rs` run the real command on fixture homes and prove SPEC acceptance 6, including that the run writes nothing (the fixture tree byte-identical, modes and mtimes included, before and after). The new or changed source files are in the custodio-cli line of the `mutants` recipe.",
+      "depends_on": [
+        "F217"
+      ],
+      "verify": "just quick && cargo test -p custodio-cli --test doctor_flatpak_decide --locked && cargo test -p custodio-cli --test doctor_flatpak --locked && cargo test -p custodio-cli --test doctor_firefox --locked && cargo test -p custodio-cli --test doctor_acceptance --locked && just mutants-diff F221",
+      "passes": false
+    },
+    {
+      "id": "F222",
+      "title": "End-to-end: `enable`, `disable` and `refresh` with a fixture Flatpak installation on every target",
+      "description": "New `flatpak-*` cases in e2e/cases.list, run on every container target (debian13, ubuntu2604, fedora44, alma10, arch; none in a skip.list) after the installed package: a fixture Flatpak installation (`/var/lib/flatpak/app/org.mozilla.firefox/current/active`, no real sandbox, no `flatpak` binary needed), a test user's `~/.var/app/org.mozilla.firefox/` with profiles under both roots, and an override file with other groups and keys. The cases run the installed `custodio setup browsers enable`, a second `enable`, `refresh` after the copy is made stale, and `disable`, and check byte for byte the override and the profiles' module lists before and after (SPEC harnesses, End-to-end): `flatpak-enable`, `flatpak-enable-idempotent`, `flatpak-key-none-refused`, `flatpak-refresh`, `flatpak-disable-restores`, `flatpak-absent-untouched`. A judge (e2e/flatpak.py) decides each case from the recorded observations, and a container-free `scripts/test-e2e-flatpak.sh` feeds it one accepted set and, per rule, one set that breaks only that rule and must be rejected with the rule's words.",
+      "depends_on": [
+        "F217",
+        "F218",
+        "F219"
+      ],
+      "verify": "just quick && scripts/test-e2e-flatpak.sh && ! grep -qs '^flatpak-' e2e/targets/debian13/skip.list e2e/targets/ubuntu2604/skip.list e2e/targets/fedora44/skip.list e2e/targets/alma10/skip.list e2e/targets/arch/skip.list && just e2e-cases debian13 'flatpak-*' && just e2e-cases ubuntu2604 'flatpak-*' && just e2e-cases fedora44 'flatpak-*' && just e2e-cases alma10 'flatpak-*' && just e2e-cases arch 'flatpak-*'",
+      "passes": false
+    },
+    {
+      "id": "F223",
+      "title": "Checkpoint: the Flatpak registration, refresh, doctor, package gate and end-to-end cases",
+      "description": "Every full suite on the code of F215-F222: `just check`, the API contract, the fuzz smoke runs, memory safety, `just e2e` on every target, the package gates and the coverage and CRAP gate. A failure found here is fixed in this feature.",
+      "depends_on": [
+        "F215",
+        "F216",
+        "F217",
+        "F218",
+        "F219",
+        "F220",
+        "F221",
+        "F222"
+      ],
+      "verify": "just check && just api-contract && just fuzz-smoke && just memory-safety && just e2e && just package-gates && just coverage-gate",
+      "passes": false
+    },
+    {
+      "id": "F224",
+      "title": "Documents: the README's browsers, docs/install.md for Bazzite with the Flathub Firefox, docs/doctor.md and the man page",
+      "description": "SPEC Design 5, first part. The README's list of supported browsers names the Flathub Firefox (`org.mozilla.firefox`, `stable`) and drops the limit written after F54. `docs/install.md` gains a section for Bazzite with the Flathub Firefox: layering the `.rpm` with `rpm-ostree install` and rebooting; `custodio setup browsers enable` and the Firefox restart; the way back, `custodio setup browsers disable` before removing the package, and why (rpm-ostree runs no removal scripts; an override left behind fails closed). `docs/doctor.md` describes the Flatpak profile states and fixes of Design 4; the man page `packaging/custodio.1` says what `setup browsers enable`, `disable` and `refresh` do for the Flatpak. A new `scripts/test-docs-install-flatpak.sh` runs every `console` block of the Bazzite section as written, against the real CLI on a fixture home with a fixture Flatpak installation and stand-ins for `rpm-ostree` and `systemctl reboot`, compares the outputs the page shows, and has negative controls on broken copies of the page. The existing document tests and the man page parity test stay green.",
+      "depends_on": [
+        "F217",
+        "F218",
+        "F219",
+        "F221"
+      ],
+      "verify": "just quick && scripts/test-docs-install-flatpak.sh && scripts/test-docs-readme.sh && scripts/test-docs-install.sh && scripts/test-docs-install-register.sh && scripts/test-docs-fingerprint.sh && cargo test -p custodio-cli --test help --locked && cargo test -p custodio-cli --test setup --locked",
+      "passes": false
+    },
+    {
+      "id": "F225",
+      "title": "Threat model, audit, release notes of 0.10.0, changelog and the manual acceptance steps for M8",
+      "description": "SPEC Design 5, second part. `docs/threat-model.md` adds M8's 'In scope' items and every 'Not guaranteed' item of the SPEC (every method reachable from the Flatpak, the dialog and journal naming `xdg-dbus-proxy` with the app-id `org.mozilla.firefox` as a record, the copy rewritable by the sandboxed app, the route resting on Flatpak behaviour and how its failure shows), and removes the F54 limit. `docs/audit.md` says who the caller is for a Flatpak call (the proxy's pid, `CUSTODIO_APP_ID=org.mozilla.firefox`, `CUSTODIO_APP_ID_STATE=read`, `CUSTODIO_TRANSPORT=bus`). New `docs/release-notes-v0.10.0.md` and CHANGELOG.md regenerated with `just changelog`. `docs/manual-acceptance.md` gains the steps and forms for SPEC acceptance 8 (Fedora 44) and 9 (Bazzite, including the upgrade and the final checks of `flatpak override --user --show org.mozilla.firefox`, the security devices and no Custodio file under `~/.var/app/org.mozilla.firefox/`); the form records versions and every place the documents were not enough. A new `scripts/test-docs-manual-m8.sh` runs every `console` block of the new sections against fixtures and stand-ins, runs the page's final-checks block on a clean and a dirty fixture (one control per check), and has negative controls on broken copies of the page.",
+      "depends_on": [
+        "F224"
+      ],
+      "verify": "just quick && scripts/test-docs-threat-model.sh && scripts/test-docs-api.sh && DOC=docs/release-notes-v0.10.0.md scripts/test-docs-release-notes.sh && scripts/test-docs-manual-m8.sh && scripts/test-docs-manual-m7.sh",
+      "passes": false
+    },
+    {
+      "id": "F226",
+      "title": "Checkpoint and last automated feature: the whole milestone",
+      "description": "Every full suite on the whole milestone, code and documents: `just check`, the API contract, the fuzz smoke runs, memory safety, `just e2e` on every target, the package gates, the coverage and CRAP gate, and the VM suite in both modes. A failure found here is fixed in this feature.",
+      "depends_on": [
+        "F215",
+        "F216",
+        "F217",
+        "F218",
+        "F219",
+        "F220",
+        "F221",
+        "F222",
+        "F223",
+        "F224",
+        "F225"
+      ],
+      "verify": "just check && just api-contract && just fuzz-smoke && just memory-safety && just e2e && just package-gates && just coverage-gate && just e2e-vm full && just e2e-vm lacking",
+      "passes": false
+    },
+    {
+      "id": "F227",
+      "title": "By hand: Fedora 44 with the Flathub Firefox signs through the route",
+      "description": "SPEC acceptance 8, with labvm `fedora44`, following docs/manual-acceptance.md: install the package, import a certificate, `custodio setup browsers enable`, restart the Flatpak Firefox; sign in to client.badssl.com approving the polkit dialog; deny one dialog and see the connection fail; see `custodio doctor` report the Flatpak profile `ok` and the journal entry with the `xdg-dbus-proxy` pid and `CUSTODIO_APP_ID=org.mozilla.firefox`. The filled form is committed.",
+      "depends_on": [
+        "F225",
+        "F226"
+      ],
+      "manual": true,
+      "passes": false
+    },
+    {
+      "id": "F228",
+      "title": "By hand: Bazzite with the Flathub Firefox and no Custodio, from layering to removal",
+      "description": "SPEC acceptance 9, with labvm `bazzite`, using only the documents: layer the `.rpm` and reboot, import a certificate, `enable`, sign in to client.badssl.com with polkit asking; upgrade the layered package to a newer build and reboot, and see the copy renewed at login and signing still work; `disable`, remove the package; record that `flatpak override --user --show org.mozilla.firefox` and the security devices are as before and that no Custodio file is left under `~/.var/app/org.mozilla.firefox/`. The form records the versions and every place the documents were not enough, and is committed.",
+      "depends_on": [
+        "F225",
+        "F226"
+      ],
+      "manual": true,
+      "passes": false
+    },
+    {
+      "id": "F229",
+      "title": "By hand: the threat model, the audit page and the documents read by a person",
+      "description": "SPEC acceptance 10 and Design 5's prose check: a person checks `docs/threat-model.md` and `docs/audit.md` against `docs/findings/M08-flatpak-route.md` and the SPEC's 'Not guaranteed', and reads the README, `docs/install.md`'s Bazzite section, `docs/doctor.md`, the man page and the release notes of 0.10.0.",
+      "depends_on": [
+        "F225",
+        "F226"
+      ],
+      "manual": true,
+      "passes": false
+    }
+  ]
+}
