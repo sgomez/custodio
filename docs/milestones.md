@@ -135,6 +135,19 @@ only the documentation. Scope and acceptance in `docs/milestones/M7/SPEC.md`; re
 - The import error split, the storage classifier fix, and decrypted keys kept out of swap and core
   dumps.
 
+## M8 — Firefox Flatpak
+
+The Flathub Firefox does not see the host's module (seen on Fedora in F54), and on atomic systems
+such as Bazzite every browser is a Flatpak. Investigation comes first; the route is not chosen yet.
+
+- Find how the module can reach the sandbox: Flatpak's p11-kit forwarding from the host, a copy of
+  the module through `flatpak override`, or a socket of its own as with the snap.
+- How the module inside the sandbox talks to the service: `--system-talk-name=com.rfirma.Custodio1`
+  or another route, with polkit on the real caller.
+- If a route holds: `custodio` registers it, and an end-to-end test signs from a Flatpak sandbox.
+  Acceptance on Bazzite.
+- If none does: a documented limitation in the README, with the evidence in `docs/findings/`.
+
 ## Unassigned
 
 - **Firefox sees key changes without a restart:** the module's slot is fixed and it has no
@@ -143,10 +156,6 @@ only the documentation. Scope and acceptance in `docs/milestones/M7/SPEC.md`; re
   says that a restart is needed.
 - **Chromium and Thunderbird snaps:** the same snapd rules should let them use a socket of their own
   in `/run/snap.<snap>/` (inferred, `docs/reports/firefox-snap.md`); M6 ships only Firefox.
-- **Firefox Flatpak:** the sandboxed Firefox does not see the host's module (seen on Fedora in F54);
-  on atomic systems such as Bazzite every browser is a Flatpak. Needs its own investigation (the
-  module inside the sandbox's reach, `--system-talk-name=com.rfirma.Custodio1` through
-  `flatpak override`) or a documented limitation.
 - **Several dialogs per page in TLS client authentication:** correct by design, but tiring on real
   sites. Each new TLS connection signs once; over HTTP/1.1 Firefox opens several in parallel (page,
   favicon, assets), so client.badssl.com asked for the finger several times in F211, where HTTP/2 or a
