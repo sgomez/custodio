@@ -44,6 +44,7 @@ pub mod list;
 pub mod parse;
 pub mod register_cli;
 pub mod register_discover;
+pub mod register_flatpak;
 mod register_modutil;
 pub mod register_native;
 pub mod register_snap;

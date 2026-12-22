@@ -38,3 +38,9 @@ with an empty context.
 - Decisions: per the evaluator's notes, no fake-`flatpak`/`PATH` test (needs `set_var`, unsafe); "never runs flatpak" is by construction (paths in, bool out). `XDG_STATE_HOME` with any `..` or under `<home>/.var/app` falls back to the default. An existing state directory keeps its mode. The record file is `flatpak-firefox` (`key=bool` lines, limit 55 bytes = the longest valid record); `state_dir` takes the variable's value as an argument. A link at the state directory is refused by `write` and `read`.
 - Not done / known issues: none.
 - Next session should: nothing for F216; the loop runs the verify.
+
+### 2026-12-22 — F217 — attempt 1
+- Done: `register_flatpak.rs` (copy, both profile roots, override add, record, report lines), `register_command_flatpak` / `run_with` (the old `register_command` / `run` call them with no Flatpak), `Outcome::Note`/`Done`, the binary passes `$XDG_STATE_HOME` and `FlatpakEnv::new` (system root constant; `CUSTODIO_FIXTURE_ROOT` only under `fixture-root`). `tests/register_flatpak_enable.rs` (11 tests, includes one binary run). `just quick`, the flatpak test file, register_snap, register_acceptance, register_native pass. File added to the `mutants` line.
+- Decisions: Flatpak profile discovery lives in `register_flatpak.rs` (not `register_discover.rs`): a root, `profiles.ini`, profile dir or db file that is a link or special file is skipped with a warning; a profile whose real path is outside the app dir is skipped. A link or FIFO at the override file or `overrides/` is refused (error line, nothing registered). Order: record written, then override; if the override write fails the record is put back. Copy/profile leftovers on failure are not asserted.
+- Not done / known issues: `scripts/test-check-fixture-seams.sh`, `just fixture-seams` and `just mutants-diff F217` not run yet.
+- Next session should: run those three, kill survivors with tests, then finish.

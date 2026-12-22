@@ -12,9 +12,10 @@ use custodio_cli::bus::DbusImporter;
 use custodio_cli::key_ids;
 use custodio_cli::list::KeyLister;
 use custodio_cli::register_discover::Environment;
+use custodio_cli::register_flatpak::FlatpakEnv;
 use custodio_cli::register_native::{
     RegisterArgs, RegisterError, RunError, default_journal_socket, refresh_only_command,
-    register_command,
+    register_command_flatpak,
 };
 use custodio_cli::tty::Terminal;
 use custodio_cli::{
@@ -47,7 +48,9 @@ fn run_register(args: &RegisterArgs) -> Result<(), CliError> {
         )
         .map_err(CliError::Register);
     }
-    register_command(args, &env, euid, var, &mut io::stdout(), on).map_err(CliError::Register)
+    let flatpak = FlatpakEnv::new(std::env::var_os("XDG_STATE_HOME"));
+    register_command_flatpak(args, &env, Some(&flatpak), euid, var, &mut io::stdout(), on)
+        .map_err(CliError::Register)
 }
 
 fn run() -> Result<(), CliError> {

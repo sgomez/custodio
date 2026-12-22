@@ -9,7 +9,10 @@ use crate::doctor_later::FIREFOX;
 use crate::help::BROWSERS_PREFIX;
 use crate::parse::Wrong;
 use crate::register_discover::Environment;
-use crate::register_native::{INSTALLED_MODULE, MODUTIL, Options, Outcome, Report, RunError, run};
+use crate::register_flatpak::{FLATPAK_NAME, FlatpakEnv, RESTART as FLATPAK_RESTART};
+use crate::register_native::{
+    INSTALLED_MODULE, MODUTIL, Options, Outcome, Report, RunError, run_with,
+};
 use crate::register_snap::{
     DEFAULT_JOURNAL_SOCKET, Refresh, copy_path, journal_datagram, refresh_only, send_to_journal,
 };
@@ -152,6 +155,22 @@ pub fn register_command<W: io::Write>(
     out: &mut W,
     on: bool,
 ) -> Result<(), RegisterError> {
+    register_command_flatpak(args, env, None, euid, var, out, on)
+}
+
+/// [`register_command`], covering the Flathub Firefox as well when `flatpak` is given and the app is installed.
+///
+/// # Errors
+/// See [`RegisterError`].
+pub fn register_command_flatpak<W: io::Write>(
+    args: &RegisterArgs,
+    env: &Environment,
+    flatpak: Option<&FlatpakEnv>,
+    euid: u32,
+    var: impl Fn(&str) -> Option<OsString>,
+    out: &mut W,
+    on: bool,
+) -> Result<(), RegisterError> {
     refuse_root_and_sudo(euid, var).map_err(RegisterError::Refused)?;
     let module = args
         .module
@@ -162,7 +181,7 @@ pub fn register_command<W: io::Write>(
         modutil: OsString::from(MODUTIL),
         remove: args.remove,
     };
-    let report = run(env, &options).map_err(RegisterError::Run)?;
+    let report = run_with(env, &options, flatpak).map_err(RegisterError::Run)?;
     let _ = write!(
         out,
         "{}",
@@ -207,10 +226,25 @@ pub fn register_lines(report: &Report, remove: bool) -> Vec<report::Line> {
             }
         })
         .collect();
-    if report.lines.iter().any(|l| l.outcome.changed_entries())
-        && let Some(last) = lines.last_mut()
+    let changed = |flatpak: bool| {
+        report
+            .lines
+            .iter()
+            .any(|l| (l.browser == FLATPAK_NAME) == flatpak && l.outcome.changed_entries())
+    };
+    // The Flatpak's lines come last, so its restart is under the last line and the browsers' under the last other one.
+    if changed(false)
+        && let Some(i) = report.lines.iter().rposition(|l| l.browser != FLATPAK_NAME)
     {
-        last.under.push(RESTART.to_owned());
+        lines[i].under.push(RESTART.to_owned());
+    }
+    let flatpak_changed = changed(true)
+        || report.lines.iter().any(|l| {
+            l.browser == FLATPAK_NAME
+                && matches!(l.outcome, Outcome::CopyPlaced | Outcome::CopyRefreshed)
+        });
+    if flatpak_changed && let Some(last) = lines.last_mut() {
+        last.under.push(FLATPAK_RESTART.to_owned());
     }
     lines
 }
