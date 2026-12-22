@@ -91,7 +91,7 @@
         "F222"
       ],
       "verify": "just quick && scripts/test-docs-threat-model.sh && scripts/test-docs-api.sh && DOC=docs/release-notes-v0.10.0.md scripts/test-docs-release-notes.sh && scripts/test-docs-manual-m8.sh && scripts/test-docs-manual-m7.sh",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F224",
