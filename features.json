@@ -36,7 +36,7 @@
         "F217"
       ],
       "verify": "just quick && cargo test -p custodio-cli --test register_flatpak_disable --locked && cargo test -p custodio-cli --test register_flatpak_enable --locked && just mutants-diff F218",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F219",
