@@ -65,16 +65,7 @@ impl std::error::Error for Error {}
 /// # Errors
 /// The file is over a limit, not UTF-8 or malformed.
 pub fn parse(input: &[u8]) -> Result<Option<String>, Error> {
-    let text = std::str::from_utf8(input)
-        .map_err(|_| Error::NotUtf8)
-        .and_then(|t| {
-            if input.len() > MAX_FILE_LEN {
-                Err(Error::TooLarge)
-            } else {
-                Ok(t)
-            }
-        });
-    let lines = scan(text?)?;
+    let lines = scan(checked_text(input)?)?;
     Ok(effective(&lines).map(|i| value_of(&lines[i]).to_owned()))
 }
 
@@ -117,11 +108,12 @@ pub fn add(current: Option<&[u8]>) -> Result<Added, Error> {
         });
     }
     let entry = format!("{KEY}={TALK}");
-    let mut bytes = Vec::with_capacity(input.len() + 64);
+    let mut bytes = Vec::new();
     if let Some((header, end)) = first_section(&lines) {
-        let at = (header + 1..end)
-            .rev()
-            .find(|&i| matches!(lines[i].kind, Kind::Key { .. }))
+        // The last key or group line before `end` is the section's last key, or its header.
+        let at = lines[..end]
+            .iter()
+            .rposition(|l| matches!(l.kind, Kind::Key { .. } | Kind::Group(_)))
             .unwrap_or(header);
         bytes.extend_from_slice(&input[..lines[at].end]);
         push_line(&mut bytes, &lines[at], &entry);
@@ -208,9 +200,12 @@ pub fn remove(input: &[u8], record: Option<Record>) -> Result<Removal, Error> {
         .rev()
         .find(|&i| matches!(lines[i].kind, Kind::Group(_)))
         .unwrap_or(0);
-    let end = (key_line + 1..lines.len())
-        .find(|&i| matches!(lines[i].kind, Kind::Group(_)))
-        .unwrap_or(lines.len());
+    let end = lines
+        .iter()
+        .enumerate()
+        .skip(key_line)
+        .find(|(_, l)| matches!(l.kind, Kind::Group(_)))
+        .map_or(lines.len(), |(i, _)| i);
     let others = lines
         .iter()
         .enumerate()
@@ -220,7 +215,7 @@ pub fn remove(input: &[u8], record: Option<Record>) -> Result<Removal, Error> {
     if group_removed {
         dropped.push(header);
     }
-    let mut bytes = Vec::with_capacity(input.len());
+    let mut bytes = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         if !dropped.contains(&i) {
             bytes.extend_from_slice(&input[line.start..line.end]);
@@ -381,9 +376,13 @@ fn push_line(bytes: &mut Vec<u8>, after: &Line, entry: &str) {
 /// byte for byte unless the key is `talk` and added, and then drops only our key line and an empty group header.
 /// Input that is refused gives an error, and no bytes, from every edit.
 ///
+/// # Errors
+/// The input is refused by [`parse`]; the fuzz target ignores it.
+///
 /// # Panics
 /// When an invariant breaks, which is what fails a fuzz run.
-pub fn fuzz_flatpak_override(data: &[u8]) {
+#[must_use = "an Err is input that was refused"]
+pub fn fuzz_flatpak_override(data: &[u8]) -> Result<(), Error> {
     let records = [
         None,
         Some(Record {
@@ -414,12 +413,15 @@ pub fn fuzz_flatpak_override(data: &[u8]) {
     .expect("own output parses");
     assert_eq!(back.edit, Edit::DeleteFile);
 
-    let Ok(value) = parse(data) else {
-        assert!(add(Some(data)).is_err());
-        for record in records {
-            assert!(remove(data, record).is_err());
+    let value = match parse(data) {
+        Ok(value) => value,
+        Err(e) => {
+            assert!(add(Some(data)).is_err());
+            for record in records {
+                assert!(remove(data, record).is_err());
+            }
+            return Err(e);
         }
-        return;
     };
     let added = add(Some(data)).expect("input that parses is added to");
     assert_eq!(
@@ -456,11 +458,13 @@ pub fn fuzz_flatpak_override(data: &[u8]) {
             }
         }
     }
+    Ok(())
 }
 
 /// `after` is `before` without at most `max` lines, each our key or the header of our group (compared without the
 /// whitespace around the lines).
-fn only_dropped(before: &[u8], after: &[u8], max: usize) -> bool {
+#[must_use]
+pub fn only_dropped(before: &[u8], after: &[u8], max: usize) -> bool {
     let (Ok(before), Ok(after)) = (std::str::from_utf8(before), std::str::from_utf8(after)) else {
         return false;
     };

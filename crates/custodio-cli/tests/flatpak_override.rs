@@ -2,7 +2,7 @@
 
 use custodio_cli::flatpak_override::{
     AddOutcome, Edit, Error, MAX_FILE_LEN, MAX_LINE_LEN, MAX_LINES, Record, RemoveOutcome, add,
-    parse, remove,
+    only_dropped, parse, remove,
 };
 
 const ADDED: &str = "[System Bus Policy]\ncom.rfirma.Custodio1=talk\n";
@@ -327,10 +327,58 @@ fn the_fuzz_entry_point_holds_on_the_fixtures() {
         &b""[..],
         ADDED.as_bytes(),
         b"[System Bus Policy]\n",
-        b"\xff",
         b"[A]\nx=y",
-        b"k=v",
+        b"[System Bus Policy]\ncom.rfirma.Custodio1=none\n",
     ] {
-        custodio_cli::flatpak_override::fuzz_flatpak_override(input);
+        assert_eq!(
+            custodio_cli::flatpak_override::fuzz_flatpak_override(input),
+            Ok(())
+        );
     }
+    for input in [&b"\xff"[..], b"k=v", b"[A]\n=v\n", b"[A]\nk\x01=v\n"] {
+        assert!(custodio_cli::flatpak_override::fuzz_flatpak_override(input).is_err());
+    }
+}
+
+#[test]
+fn error_messages_name_the_problem() {
+    assert!(Error::TooLarge.to_string().contains("larger than 65536"));
+    assert!(Error::LineTooLong(3).to_string().contains("line 3"));
+    assert!(Error::TooManyLines.to_string().contains("2048"));
+    assert!(Error::NotUtf8.to_string().contains("UTF-8"));
+    assert!(Error::Malformed(7).to_string().contains("line 7"));
+}
+
+#[test]
+fn only_dropped_accepts_our_lines_and_nothing_else() {
+    let before = b"[A]\nx=y\n[System Bus Policy]\ncom.rfirma.Custodio1=talk\n";
+    assert!(only_dropped(before, b"[A]\nx=y\n", 2));
+    assert!(only_dropped(before, before, 2));
+    assert!(!only_dropped(
+        before,
+        b"[A]\n[System Bus Policy]\ncom.rfirma.Custodio1=talk\n",
+        2
+    ));
+    assert!(!only_dropped(before, b"[A]\nx=y\n", 1));
+    assert!(!only_dropped(
+        before,
+        b"[A]\nx=y\n[System Bus Policy]\ncom.rfirma.Custodio1=talk\nz\n",
+        2
+    ));
+    assert!(!only_dropped(b"\xff", b"", 2));
+}
+
+#[test]
+fn group_names_and_keys_with_control_characters_are_refused() {
+    assert_eq!(parse(b"[a\x01b]\n"), Err(Error::Malformed(1)));
+    assert_eq!(parse(b"[A]\nk\x01=v\n"), Err(Error::Malformed(2)));
+}
+
+#[test]
+fn remove_keeps_the_group_when_other_keys_follow_our_key() {
+    let text = "[System Bus Policy]\ncom.rfirma.Custodio1=talk\nother=x\n";
+    assert_eq!(
+        written(text, Some(ADDED_RECORD)),
+        "[System Bus Policy]\nother=x\n"
+    );
 }
