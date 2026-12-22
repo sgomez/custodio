@@ -116,7 +116,9 @@ ok    Firefox (snap)  efgh5678.default: registered
       Restart the browsers to see the change.
 ```
 
-It finds the profiles of Firefox, its derivatives and the Firefox snap, and prints what it did in each. Run it again
+It finds the profiles of Firefox, its derivatives, the Firefox snap and the Flathub Firefox (`org.mozilla.firefox`, branch
+`stable`), and prints what it did in each. For the Flatpak it also allows the app to talk to the service, which needs a restart
+of that Firefox; [docs/install.md](docs/install.md) ("Bazzite with the Flathub Firefox") shows the output. Run it again
 whenever you like: what is already registered stays as it is. A profile that a running browser holds is skipped: its
 line is `FAIL`, with the fix under it, and the command exits with an error.
 
@@ -138,7 +140,8 @@ button goes through the document portal and the snap is then denied access to th
 - The Firefox snap route is not a supported snapd interface. The snap is given a copy of the module and a socket that
   its confinement happens to allow; a snapd update may close it. The [threat model](docs/threat-model.md) says what
   that depends on and how it shows.
-- Only the Firefox snap is supported: not Chromium, Thunderbird or Firefox as a Flatpak.
+- Supported: Firefox and its derivatives, the Firefox snap, and the Flathub Firefox (`org.mozilla.firefox`, `stable`). Not
+  supported: Chromium, Thunderbird as a Flatpak, any other Flatpak browser, or another branch of the Flathub Firefox.
 - Mozilla's own Firefox build on Fedora and RHEL/Alma uses its bundled NSS and does not see Custodio. Register it by
   hand as [docs/install.md](docs/install.md) ("Firefox") describes. Their packaged Firefox needs nothing: the
   system NSS loads p11-kit, which already shows Custodio, and `custodio setup browsers enable` says so and leaves those profiles alone.

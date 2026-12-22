@@ -90,3 +90,9 @@ with an empty context.
 - Decisions: the key line is judged as "the original with exactly one `com.rfirma.Custodio1=talk` line removed equals the original" and under `[System Bus Policy]`. Product facts the judge states: `enable`/`refresh`/`disable` exit 0; key `none` exits 0 with a warn line naming the key and `none`; `disable` without a record warns with the key name and removes nothing. The exit trap kills the accounts' user manager (`loginctl terminate-user`) before `userdel`; `cmp` does not exist on arch, so the trap check compares text.
 - Not done / known issues: none.
 - Next session should: nothing for F221; the loop runs the verify.
+
+### 2026-12-22 — F222 — attempt 1
+- Done: `scripts/test-docs-install-flatpak.sh` (new, in the `quick` list; 2 s measured, 7 negative controls; the Bazzite blocks are `console for=flatpak`, so the other document tests skip them); section "### Bazzite with the Flathub Firefox" in `docs/install.md` (layering, `enable`, `disable`, uninstall, why) and the corrected "does not see the module" sentence; README (browsers, Limits); `docs/doctor.md` (Flatpak states in `### profiles`, prose only); `packaging/custodio.1` (enable/disable/refresh/doctor for the Flatpak). `just quick`, the flatpak, readme, install, install-register, fingerprint scripts and the `help` and `setup` test targets pass.
+- Decisions: probe showed the output does not depend on a user vs system installation, so the fixture is a user installation. The "disable before uninstall" order is checked at run time (the uninstall effect needs `removed`), not by a parser.
+- Not done / known issues: none. The man page content is for the evaluator to read against F217–F219.
+- Next session should: nothing for F222; the loop runs the verify.
