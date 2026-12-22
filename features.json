@@ -56,7 +56,7 @@
         "F217"
       ],
       "verify": "just quick && cargo test -p custodio-cli --test doctor_flatpak_decide --locked && cargo test -p custodio-cli --test doctor_flatpak --locked && cargo test -p custodio-cli --test doctor_firefox --locked && cargo test -p custodio-cli --test doctor_acceptance --locked && just mutants-diff F220",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F221",
