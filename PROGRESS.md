@@ -26,3 +26,9 @@ with an empty context.
 - Decisions: group removal needs `created_group` (SPEC Design 2.3 conflicts with Acceptance 3 otherwise); later features must store `created_group` in the record.
 - Not done / known issues: none.
 - Next session should: nothing for F215; the loop runs the verify.
+
+### 2026-12-22 — F215 — attempt 4
+- Done: the person chose option (b) (SPEC Design 1.4/2.3, features.json and the contract now say three facts); the code already implements it, nothing to change. Reran `just quick`, the test file (17 pass), `just mutants-diff F215` (97 caught, 3 unviable, 0 missed), the fuzz-smoke list grep. `fuzz-build`, `lint-fuzz`, `fuzz-smoke` passed in attempt 3 on the same code.
+- Decisions: none new.
+- Not done / known issues: none. NEXT_FINDINGS.md is answered (stale).
+- Next session should: nothing for F215; later features store `created_group` in the record.
