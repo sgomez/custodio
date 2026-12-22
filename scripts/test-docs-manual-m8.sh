@@ -297,6 +297,7 @@ sys.stdout.write(head + t)'
     control "disable missing from the way back" blocks_of 't = t.replace(blk("custodio setup browsers disable"), "")'
     control "disable after the package removal" blocks_of 'd, u = blk("custodio setup browsers disable"), blk("sudo rpm-ostree uninstall custodio"); t = t.replace(d, "@D@").replace(u, "@U@").replace("@D@", u).replace("@U@", d)'
     control "a bash block where a console block is required" blocks_of 't = t.replace("```console\n$ sudo dnf install", "```bash\n$ sudo dnf install", 1)'
+    control "a check deleted from the final checks" sed '/^check "no Custodio file under ~\/.var\/app\/org.mozilla.firefox" no_file_in_app$/d'
     control "a broken link" sed '$a [x](no-such-file.md)'
     # the login renewal broken: the shipped unit's command does nothing; the copy stays stale and the page's effect check must fail
     sed 's#^ExecStart=.*#ExecStart=/usr/bin/custodio --version#' "$UNIT" > "$TMP/broken.service"

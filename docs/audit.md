@@ -112,7 +112,7 @@ asked polkit, and only the record is missing. A call from the Flatpak can be any
 ## Transport
 
 `CUSTODIO_TRANSPORT` is `bus` for a call on the system bus and `socket` for a call on a snap socket (`Sign`
-only, for now). Entries written before the field existed are bus entries without it. On a socket entry:
+only, for now). A call from the Flathub Firefox is a `bus` entry (see "The Flathub Firefox"). Entries written before the field existed are bus entries without it. On a socket entry:
 
 - `CUSTODIO_UID` and `CUSTODIO_PID` are what the kernel reports for the connection's peer
   (`SO_PEERCRED`), never something the peer sent. The pid is the one the connecting process had in the

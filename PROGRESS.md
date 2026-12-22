@@ -104,3 +104,10 @@ with an empty context.
 - Decisions: the m8 `devices` listing prints the profile path relative to `$HOME` so the before/after files compare across copies. The README has no list of document tests to extend.
 - Not done / known issues: none.
 - Next session should: nothing for F223 after the changelog commit; the loop runs the verify. CHANGELOG.md was regenerated before the F223 commits, so it lacks them (a later regeneration adds them).
+
+### 2026-12-22 — F223 — attempt 2
+- Done: NEXT_FINDINGS fixed. Added the control "a check deleted from the final checks" to `test-docs-manual-m8.sh` (8 controls now, the login one stays; the control proves the script reads the checks from the page). One-line cross-reference in the "Transport" section of `docs/audit.md`. `just quick`, m8 and api scripts pass.
+- CHANGELOG.md was regenerated and committed in cbc8e54 (`git cliff | diff` differs only by F223's own entries).
+- Decisions: the final-check fixtures stay serial (whole script ≈ 4 s).
+- Not done / known issues: none.
+- Next session should: nothing for F223; the loop runs the verify.
