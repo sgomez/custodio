@@ -111,3 +111,10 @@ with an empty context.
 - Decisions: the final-check fixtures stay serial (whole script ≈ 4 s).
 - Not done / known issues: none.
 - Next session should: nothing for F223; the loop runs the verify.
+
+### 2026-12-22 — F224 — attempt 1
+- Done: one fix: `mutants.yml:resolve` (closes issues, no build) added to the exempt lists of `check-tpm-install-sync.sh` and `check-shell-install-sync.sh` (4 script tests were red). Then on the final tree: `just check`, `api-contract`, `fuzz-smoke` (19 targets = `cargo fuzz list` 7+1+11, `flatpak_override` included), `memory-safety`, `just e2e` (6 records, each 6 `flatpak-*` run, 0 skipped; wall 217 s; per-target 176–217 s vs rows 480–800; `flatpak` phase 3–5 s), `package-gates` (87 findings, all excepted), `coverage` (107 s), `crap` (worst 28.1 / 30), `e2e-vm full` (331 s, snap step 118 s, 12 snap cases run) and `lacking` (94 s, 12 snap skipped); both VM logs 71 cases accounted for, 0 unknown. All under their rows.
+- Unsafe: `forbid(unsafe_code)` present in `custodio-cli` lib.rs:2 and main.rs:2; `git diff <F215 parent>..HEAD -- crates/` adds no `unsafe`.
+- Known issue: the first `e2e-vm full` run failed once in `vm-fingerprint-fallback-finger` (events lacked `approved`; sudo password prompt raced), passing on rerun and in `lacking`. M8 does not touch it; likely a timing flake of that case, not fixed here.
+- Not claimed: acceptance 7, 8, 9 (a person's). `SPEC_DEVIATIONS.md` does not exist, so no M8 entries.
+- Next session should: nothing; the loop runs the verify.
