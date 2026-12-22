@@ -26,7 +26,7 @@
         "F216"
       ],
       "verify": "just quick && cargo test -p custodio-cli --test register_flatpak_enable --locked && cargo test -p custodio-cli --test register_snap --locked && cargo test -p custodio-cli --test register_acceptance --locked && scripts/test-check-fixture-seams.sh && just fixture-seams && just mutants-diff F217",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F218",
