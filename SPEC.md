@@ -77,7 +77,8 @@ for an absent snap.
    - If the key is already `talk`, the command records that it did not add it.
    - If the key has any other value (`none`, `see`, `own`), the person set it: the command leaves it, says that the Flatpak
      cannot reach Custodio until they change it, and registers nothing for the app.
-4. **The record.** It records in `$XDG_STATE_HOME/custodio/` whether it added the key and whether it created the file.
+4. **The record.** It records in `$XDG_STATE_HOME/custodio/` whether it added the key, whether it created the group and
+   whether it created the file.
 5. **The message.** It tells the person to restart the Flatpak Firefox.
 
 A second run changes nothing and succeeds.
@@ -88,7 +89,7 @@ A second run changes nothing and succeeds.
 2. It removes the copy, and its directory if it is then empty.
 3. Following the record:
    - it removes the key, if the command added it and it is still `talk`;
-   - it removes `[System Bus Policy]`, if that leaves the group empty;
+   - it removes `[System Bus Policy]`, if Custodio created it and that leaves the group empty;
    - it removes the file, if the command created it and it is then empty.
 4. It deletes the record.
 
