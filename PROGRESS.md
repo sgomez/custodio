@@ -72,3 +72,9 @@ with an empty context.
 - Later: `just mutants-diff F219` (2 min): 21 mutants, 17 caught, 4 unviable, 0 missed after a test for unsearchable directories. All steps ticked.
 - Not done / known issues: none.
 - Next session should: nothing for F219; the loop runs the verify.
+
+### 2026-12-22 — F220 — attempt 1
+- Done: `doctor_flatpak.rs` (new, in the `mutants` line): `Flatpak` facts, the pure `state` decision, `observe` (reuses `firefox_installed`, `register_flatpak::profiles`, `read_plain`, `flatpak_override::parse`, `entry_of`, `copy_state`); `ProfileFact.flatpak`; Flatpak lines come after native/snap ones. Tests: `doctor_flatpak_decide.rs` (6), `doctor_flatpak.rs` (15). The `Case` fixture moved from `doctor_firefox.rs` to `tests/doctor_case/`, and its run now also compares mtimes (`Fx::mtimes`). `just quick`, the four test targets and `just mutants-diff F220` (24 mutants: 7 caught, 17 unviable, 0 missed) pass.
+- Decisions: an entry at the copy's path counts as registered even when the copy is gone (`plan` matches the path first), so that fixture names only "copy missing"; "registered at a path that is gone" is an entry at another, missing Custodio path. `PresentElsewhere` and `P11Kit` entries are "not registered" for Flatpak. The system override is read only if the user's has no key (a user value decides first). An unreadable file (link, directory, malformed, too large) gives `could not check`. The Flatpak fix is its own string, so a native and a Flatpak failure each print theirs.
+- Not done / known issues: none.
+- Next session should: nothing for F220; the loop runs the verify.
