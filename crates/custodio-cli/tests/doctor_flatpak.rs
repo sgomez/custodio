@@ -365,3 +365,36 @@ fn the_native_module_path_is_not_taken_for_the_copy() {
     .unwrap();
     fails(&c, &["not registered"]);
 }
+
+#[test]
+fn a_malformed_flatpak_profiles_ini_is_could_not_check_not_none_found() {
+    let broken = |c: &Case| {
+        let root = c.fx.home().join(APP).join("config/mozilla/firefox");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("profiles.ini"), "[Profile0\nPath=a").unwrap();
+    };
+    // alone
+    let c = Case::new(false);
+    system_install(&c);
+    user_override(&c, TALK);
+    broken(&c);
+    let (o, text, _) = c.doctor();
+    let l = only(&text);
+    assert_eq!(l.state, "could not check", "{text}");
+    assert!(
+        l.fixes
+            .iter()
+            .any(|f| f.contains("run 'custodio doctor' again")),
+        "{text}"
+    );
+    assert!(!text.contains("none found"), "{text}");
+    assert_eq!(o.status.code(), Some(1), "{text}");
+    // next to a good profile in the other root
+    let c = good();
+    fresh_copy(&c);
+    broken(&c);
+    let (o, text, _) = c.doctor();
+    let states: Vec<&str> = flatpak_lines(&text).into_iter().map(|l| l.state).collect();
+    assert_eq!(states, ["ok", "could not check"], "{text}");
+    assert_eq!(o.status.code(), Some(1), "{text}");
+}

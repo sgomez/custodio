@@ -12,6 +12,7 @@ use crate::flatpak_override as ov;
 use crate::register_flatpak::{
     APP_DIR, COPY_REL, FLATPAK_NAME, OVERRIDE_REL, profiles, read_plain,
 };
+use crate::register_native::Outcome;
 use crate::report::tilde;
 
 /// Where the system installation keeps the app's overrides, under its root.
@@ -96,13 +97,32 @@ pub fn observe(home: &Path, system_root: &Path, installed: &Path) -> Vec<Profile
     }
     let app = home.join(APP_DIR);
     let copy = app.join(COPY_REL);
-    let (found, _) = profiles(&app, local_address());
-    if found.is_empty() {
+    let (found, lines) = profiles(&app, local_address());
+    // A `profiles.ini` that cannot be read or parsed is not "no profile": it is a check that could not be made.
+    let broken: Vec<(String, String)> = lines
+        .into_iter()
+        .filter_map(|l| match l.outcome {
+            Outcome::Note(State::NotOk, text) => Some((tilde(&l.path, Some(home)), text)),
+            _ => None,
+        })
+        .collect();
+    if found.is_empty() && broken.is_empty() {
         return Vec::new();
     }
     let user = read_override(&home.join(OVERRIDE_REL));
     let system = read_override(&system_root.join(SYSTEM_OVERRIDE_REL));
     let copy_state = crate::doctor_cmd::copy_state(&copy, installed);
+    let unreadable = broken.into_iter().map(|(path, text)| ProfileFact {
+        browser: FLATPAK_NAME,
+        path,
+        copy: None,
+        entry: Entry::CouldNot(text),
+        flatpak: Some(Flatpak {
+            copy: copy_state.clone(),
+            user: user.clone(),
+            system: system.clone(),
+        }),
+    });
     found
         .iter()
         .map(|p| ProfileFact {
@@ -116,5 +136,6 @@ pub fn observe(home: &Path, system_root: &Path, installed: &Path) -> Vec<Profile
                 system: system.clone(),
             }),
         })
+        .chain(unreadable)
         .collect()
 }
