@@ -17,6 +17,7 @@ pub use crate::register_cli::{
 };
 use crate::register_discover::{Environment, Profile, discover};
 use crate::register_flatpak::{FlatpakEnv, enable};
+use crate::register_flatpak_disable::disable;
 use crate::register_modutil::{instead_of_registering, modutil};
 use crate::register_snap::{copy_path, snap_lines};
 use crate::report::{self, State};
@@ -491,6 +492,12 @@ pub fn run_with(
 ) -> Result<Report, RunError> {
     let mut report = run_native(env, options)?;
     if let Some(flatpak) = flatpak
+        && options.remove
+    {
+        report
+            .lines
+            .extend(disable(&env.home, env.local_address, flatpak, options));
+    } else if let Some(flatpak) = flatpak
         && let Some(lines) = enable(&env.home, env.local_address, flatpak, options)
             .map_err(RunError::MissingModule)?
     {

@@ -141,3 +141,19 @@ fn write_temp(temp: &Path, record: Record) -> io::Result<()> {
     file.write_all(render(record).as_bytes())?;
     file.sync_all()
 }
+
+/// Deletes the record in `dir` when it is a readable record file (never a link, directory or special file), then the
+/// state directory if it is a plain directory and empty. `Ok(false)`: there was no readable record, nothing was
+/// touched.
+///
+/// # Errors
+/// The record could not be deleted.
+pub fn delete(dir: &Path) -> io::Result<bool> {
+    if read(dir).is_none() {
+        return Ok(false);
+    }
+    fs::remove_file(dir.join(RECORD_FILE))?;
+    // Fails, and is left, when anything else is in it.
+    let _ = fs::remove_dir(dir);
+    Ok(true)
+}

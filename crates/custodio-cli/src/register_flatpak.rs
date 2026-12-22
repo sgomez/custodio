@@ -66,7 +66,7 @@ pub fn system_root() -> PathBuf {
     PathBuf::from(SYSTEM_ROOT)
 }
 
-fn note(state: State, path: &Path, text: String) -> Line {
+pub(crate) fn note(state: State, path: &Path, text: String) -> Line {
     Line {
         browser: FLATPAK_NAME,
         path: path.to_owned(),
@@ -74,16 +74,16 @@ fn note(state: State, path: &Path, text: String) -> Line {
     }
 }
 
-fn why(e: &io::Error) -> String {
+pub(crate) fn why(e: &io::Error) -> String {
     escape(&e.to_string())
 }
 
-fn is_real_dir(path: &Path) -> bool {
+pub(crate) fn is_real_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 
 /// `Ok(None)`: missing.
-fn kind_of(path: &Path) -> io::Result<Option<fs::Metadata>> {
+pub(crate) fn kind_of(path: &Path) -> io::Result<Option<fs::Metadata>> {
     match fs::symlink_metadata(path) {
         Ok(m) => Ok(Some(m)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -238,7 +238,7 @@ fn restore_record(state: &Path, before: Option<Record>) {
 }
 
 /// The bytes of the override: `None` when there is no file; a link or special file is refused.
-fn read_override(file: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_override(file: &Path) -> Result<Option<Vec<u8>>, String> {
     if let Some(dir) = file.parent()
         && let Some(m) =
             kind_of(dir).map_err(|e| format!("cannot look at its directory: {}", why(&e)))?
@@ -275,7 +275,7 @@ fn read_plain(file: &Path, max: usize) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// Replace the override with `bytes`: a temporary file beside it, then `rename(2)`.
-fn write_override(file: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_override(file: &Path, bytes: &[u8]) -> Result<(), String> {
     let dir = file.parent().ok_or("it has no directory")?;
     if kind_of(dir)
         .map_err(|e| format!("cannot look at its directory: {}", why(&e)))?
@@ -317,7 +317,7 @@ fn write_override(file: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// The profiles of both roots that may be edited, and the lines for what was skipped.
-fn profiles(app: &Path, local: Ipv4Addr) -> (Vec<Profile>, Vec<Line>) {
+pub(crate) fn profiles(app: &Path, local: Ipv4Addr) -> (Vec<Profile>, Vec<Line>) {
     let mut found: Vec<Profile> = Vec::new();
     let mut lines = Vec::new();
     let real_app = fs::canonicalize(app).unwrap_or_else(|_| app.to_owned());
