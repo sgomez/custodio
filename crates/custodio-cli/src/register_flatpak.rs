@@ -253,18 +253,22 @@ fn read_override(file: &Path) -> Result<Option<Vec<u8>>, String> {
     {
         return Err("its directory is a link or not a directory; left as it is".to_owned());
     }
-    let Some(meta) = kind_of(file).map_err(|e| format!("cannot look at it: {}", why(&e)))? else {
-        return Ok(None);
+    // Open first and look at the open file: a link is refused by the kernel, a FIFO does not block the open.
+    let flags = i32::try_from(OFlags::NOFOLLOW.union(OFlags::NONBLOCK).bits()).unwrap_or(0);
+    let f = match OpenOptions::new().read(true).custom_flags(flags).open(file) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => {
+            return Err("it is a link or not a regular file; left as it is".to_owned());
+        }
+        Err(e) => return Err(format!("cannot read it: {}", why(&e))),
     };
+    let meta = f
+        .metadata()
+        .map_err(|e| format!("cannot look at it: {}", why(&e)))?;
     if !meta.file_type().is_file() {
         return Err("it is a link or not a regular file; left as it is".to_owned());
     }
-    let flags = i32::try_from((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits()).unwrap_or(0);
-    let f = OpenOptions::new()
-        .read(true)
-        .custom_flags(flags)
-        .open(file)
-        .map_err(|e| format!("cannot read it: {}", why(&e)))?;
     let mut bytes = Vec::new();
     f.take(ov::MAX_FILE_LEN as u64 + 1)
         .read_to_end(&mut bytes)
