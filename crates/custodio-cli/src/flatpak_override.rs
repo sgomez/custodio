@@ -85,6 +85,8 @@ pub enum AddOutcome {
 pub struct Added {
     pub bytes: Vec<u8>,
     pub outcome: AddOutcome,
+    /// [`add`] wrote the `[System Bus Policy]` header itself (it was not in the file).
+    pub created_group: bool,
 }
 
 /// The add edit. `current` is `None` when the file is missing.
@@ -105,10 +107,12 @@ pub fn add(current: Option<&[u8]>) -> Result<Added, Error> {
         return Ok(Added {
             bytes: input.to_vec(),
             outcome,
+            created_group: false,
         });
     }
     let entry = format!("{KEY}={TALK}");
     let mut bytes = Vec::new();
+    let created_group = first_section(&lines).is_none();
     if let Some((header, end)) = first_section(&lines) {
         // The last key or group line before `end` is the section's last key, or its header.
         let at = lines[..end]
@@ -130,6 +134,7 @@ pub fn add(current: Option<&[u8]>) -> Result<Added, Error> {
     Ok(Added {
         bytes,
         outcome: AddOutcome::Added,
+        created_group,
     })
 }
 
@@ -137,6 +142,8 @@ pub fn add(current: Option<&[u8]>) -> Result<Added, Error> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Record {
     pub added_key: bool,
+    /// The group header was written by Custodio: only then may it be removed.
+    pub created_group: bool,
     pub created_file: bool,
 }
 
@@ -171,7 +178,8 @@ pub struct Removal {
     pub outcome: RemoveOutcome,
 }
 
-/// The remove edit. Without a record, or when the record says the key was not added, nothing is removed.
+/// The remove edit. The group header goes only when the record says Custodio created it and it is then empty (a header
+/// that was in the file before stays, so `disable` after `enable` gives the original bytes). Without a record, or when the record says the key was not added, nothing is removed.
 ///
 /// # Errors
 /// The file is refused by [`parse`]; no bytes are returned.
@@ -211,7 +219,7 @@ pub fn remove(input: &[u8], record: Option<Record>) -> Result<Removal, Error> {
         .enumerate()
         .filter(|(i, l)| *i != header && matches!(&l.kind, Kind::Group(g) if g == GROUP));
     let empty = (header + 1..end).all(|i| i == key_line || matches!(lines[i].kind, Kind::Blank));
-    let group_removed = empty && others.count() == 0;
+    let group_removed = record.created_group && empty && others.count() == 0;
     if group_removed {
         dropped.push(header);
     }
@@ -371,9 +379,9 @@ fn push_line(bytes: &mut Vec<u8>, after: &Line, entry: &str) {
 
 /// Fuzz entry point.
 ///
-/// For input that parses: `add` then `remove` (record facts from the outcome) gives the input back, except that an empty
-/// `[System Bus Policy]` group in the input is dropped; `remove` on the raw input, with every record, keeps the input
-/// byte for byte unless the key is `talk` and added, and then drops only our key line and an empty group header.
+/// For input that parses: `add` then `remove` (record facts from add's result) gives the input back exactly; `remove` on
+/// the raw input, with every record, keeps the input byte for byte unless the key is `talk` and added, and then drops
+/// only our key line and, when `created_group` is set, the header of a group left with nothing but blank lines.
 /// Input that is refused gives an error, and no bytes, from every edit.
 ///
 /// # Errors
@@ -383,30 +391,25 @@ fn push_line(bytes: &mut Vec<u8>, after: &Line, entry: &str) {
 /// When an invariant breaks, which is what fails a fuzz run.
 #[must_use = "an Err is input that was refused"]
 pub fn fuzz_flatpak_override(data: &[u8]) -> Result<(), Error> {
-    let records = [
-        None,
-        Some(Record {
-            added_key: false,
-            created_file: false,
-        }),
-        Some(Record {
-            added_key: false,
-            created_file: true,
-        }),
-        Some(Record {
-            added_key: true,
-            created_file: false,
-        }),
-        Some(Record {
-            added_key: true,
-            created_file: true,
-        }),
-    ];
+    let mut records = vec![None];
+    for added_key in [false, true] {
+        for created_group in [false, true] {
+            for created_file in [false, true] {
+                records.push(Some(Record {
+                    added_key,
+                    created_group,
+                    created_file,
+                }));
+            }
+        }
+    }
     let missing = add(None).expect("a missing file is added to");
+    assert!(missing.created_group);
     let back = remove(
         &missing.bytes,
         Some(Record {
             added_key: true,
+            created_group: true,
             created_file: true,
         }),
     )
@@ -431,17 +434,14 @@ pub fn fuzz_flatpak_override(data: &[u8]) -> Result<(), Error> {
     if added.outcome == AddOutcome::Added {
         let record = Record {
             added_key: true,
+            created_group: added.created_group,
             created_file: false,
         };
-        match remove(&added.bytes, Some(record))
-            .expect("own output parses")
-            .edit
-        {
-            Edit::Write(bytes) => assert!(bytes == data || only_dropped(data, &bytes, 1)),
-            Edit::DeleteFile => panic!("a file that was not created is never deleted"),
-        }
+        let back = remove(&added.bytes, Some(record)).expect("own output parses");
+        assert_eq!(back.edit, Edit::Write(data.to_vec()));
     } else {
         assert_eq!(added.bytes, data);
+        assert!(!added.created_group);
     }
     for record in records {
         let removal = remove(data, record).expect("input that parses is removed from");
@@ -450,7 +450,11 @@ pub fn fuzz_flatpak_override(data: &[u8]) -> Result<(), Error> {
             Edit::Write(bytes) if !removes => assert_eq!(bytes, data),
             Edit::Write(bytes) => {
                 assert!(matches!(removal.outcome, RemoveOutcome::Removed { .. }));
-                assert!(only_dropped(data, &bytes, 2));
+                assert!(only_dropped(
+                    data,
+                    &bytes,
+                    record.is_some_and(|r| r.created_group)
+                ));
                 assert!(parse(&bytes).is_ok());
             }
             Edit::DeleteFile => {
@@ -461,25 +465,49 @@ pub fn fuzz_flatpak_override(data: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// `after` is `before` without at most `max` lines, each our key or the header of our group (compared without the
-/// whitespace around the lines).
+/// `after` is `before` without our key line (one line, in a [`GROUP`] group) and, only when `group_may_go`, without the
+/// header of a group that had nothing but blank lines once our key was gone. Other lines are compared byte for byte.
 #[must_use]
-pub fn only_dropped(before: &[u8], after: &[u8], max: usize) -> bool {
+pub fn only_dropped(before: &[u8], after: &[u8], group_may_go: bool) -> bool {
     let (Ok(before), Ok(after)) = (std::str::from_utf8(before), std::str::from_utf8(after)) else {
         return false;
     };
-    let mut kept = after.lines().map(str::trim).peekable();
-    let mut dropped = 0;
-    for line in before.lines().map(str::trim) {
-        if kept.peek() == Some(&line) {
+    let before: Vec<&str> = before.lines().collect();
+    let is_header = |l: &str| l.trim().starts_with('[');
+    let is_key = |l: &str| l.split_once('=').is_some_and(|(k, _)| k.trim() == KEY);
+    let mut kept = after.lines().peekable();
+    let mut dropped = Vec::new();
+    for (i, line) in before.iter().enumerate() {
+        if kept.peek() == Some(line) {
             kept.next();
-        } else if line == format!("[{GROUP}]")
-            || line.split_once('=').is_some_and(|(k, _)| k.trim() == KEY)
-        {
-            dropped += 1;
         } else {
-            return false;
+            dropped.push(i);
         }
     }
-    kept.next().is_none() && dropped <= max
+    if kept.next().is_some() {
+        return false;
+    }
+    let group_of = |i: usize| (0..i).rev().find(|&j| is_header(before[j]));
+    let (keys, headers): (Vec<usize>, Vec<usize>) =
+        dropped.iter().partition(|&&i| !is_header(before[i]));
+    let [key] = keys[..] else {
+        return false;
+    };
+    if !is_key(before[key])
+        || group_of(key).is_none_or(|h| before[h].trim() != format!("[{GROUP}]"))
+    {
+        return false;
+    }
+    match headers[..] {
+        [] => true,
+        [h] => {
+            let end = (h + 1..before.len())
+                .find(|&j| is_header(before[j]))
+                .unwrap_or(before.len());
+            group_may_go
+                && group_of(key) == Some(h)
+                && (h + 1..end).all(|j| j == key || before[j].trim().is_empty())
+        }
+        _ => false,
+    }
 }

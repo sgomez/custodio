@@ -8,10 +8,12 @@ use custodio_cli::flatpak_override::{
 const ADDED: &str = "[System Bus Policy]\ncom.rfirma.Custodio1=talk\n";
 const ADDED_RECORD: Record = Record {
     added_key: true,
+    created_group: true,
     created_file: false,
 };
 const CREATED_RECORD: Record = Record {
     added_key: true,
+    created_group: true,
     created_file: true,
 };
 
@@ -278,6 +280,7 @@ fn remove_leaves_the_file_alone_without_the_facts() {
     for created in [false, true] {
         let record = Some(Record {
             added_key: false,
+            created_group: created,
             created_file: created,
         });
         assert_eq!(
@@ -307,11 +310,26 @@ fn add_then_remove_gives_back_the_original() {
         "[System Bus Policy]\nb=2",
         "[System Bus Policy]\r\nb=2\r\n[Z]\r\n",
         "[A]\n[System Bus Policy]\nx=1\n[B]\n[System Bus Policy]\ny=2",
+        // An empty group that was already there is not ours to remove.
+        "[System Bus Policy]\n",
+        "[System Bus Policy]\n\n[Z]\nx=y\n",
     ];
     for original in fixtures {
+        let out = add(Some(original.as_bytes())).expect("adds");
+        let record = Record {
+            added_key: true,
+            created_group: out.created_group,
+            created_file: false,
+        };
         let with = added(original);
-        assert_eq!(written(&with, Some(ADDED_RECORD)), original, "{original:?}");
+        assert_eq!(written(&with, Some(record)), original, "{original:?}");
     }
+    assert!(
+        !add(Some(b"[System Bus Policy]\n"))
+            .expect("adds")
+            .created_group
+    );
+    assert!(add(Some(b"[A]\n")).expect("adds").created_group);
     let created = add(None).expect("adds");
     assert_eq!(
         remove(&created.bytes, Some(CREATED_RECORD))
@@ -352,20 +370,32 @@ fn error_messages_name_the_problem() {
 #[test]
 fn only_dropped_accepts_our_lines_and_nothing_else() {
     let before = b"[A]\nx=y\n[System Bus Policy]\ncom.rfirma.Custodio1=talk\n";
-    assert!(only_dropped(before, b"[A]\nx=y\n", 2));
-    assert!(only_dropped(before, before, 2));
-    assert!(!only_dropped(
+    assert!(!only_dropped(before, b"[A]\nx=y\n", false));
+    assert!(only_dropped(before, b"[A]\nx=y\n", true));
+    assert!(!only_dropped(before, before, true));
+    assert!(only_dropped(
         before,
-        b"[A]\n[System Bus Policy]\ncom.rfirma.Custodio1=talk\n",
-        2
+        b"[A]\nx=y\n[System Bus Policy]\n",
+        false
     ));
-    assert!(!only_dropped(before, b"[A]\nx=y\n", 1));
     assert!(!only_dropped(
         before,
         b"[A]\nx=y\n[System Bus Policy]\ncom.rfirma.Custodio1=talk\nz\n",
-        2
+        true
     ));
-    assert!(!only_dropped(b"\xff", b"", 2));
+    assert!(!only_dropped(b"\xff", b"", true));
+    // A header dropped from a group that still has keys, or a key outside our group, is not ours to drop.
+    let keys = b"[A]\nx=y\n[System Bus Policy]\nb=2\ncom.rfirma.Custodio1=talk\n";
+    assert!(!only_dropped(keys, b"[A]\nx=y\nb=2\n", true));
+    assert!(only_dropped(
+        keys,
+        b"[A]\nx=y\n[System Bus Policy]\nb=2\n",
+        false
+    ));
+    let other = b"[A]\ncom.rfirma.Custodio1=talk\n";
+    assert!(!only_dropped(other, b"[A]\n", true));
+    // Whitespace inside a kept line is compared too.
+    assert!(!only_dropped(before, b"[A]\nx=y \n", true));
 }
 
 #[test]
