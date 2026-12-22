@@ -53,3 +53,9 @@ with an empty context.
 - Decisions: none new.
 - Not done / known issues: none.
 - Next session should: nothing for F217; the loop runs the verify.
+
+### 2026-12-22 — F218 — attempt 1
+- Done: `register_flatpak_disable.rs` (new, in the `mutants` line), `flatpak_record::delete`, `run_with` calls `disable` for `remove`; tests in `tests/register_flatpak_disable.rs` + `tests/flatpak_disable/more.rs` (22 cases). `just quick`, both flatpak test files, register_snap, register_acceptance, `just mutants-diff F218` (16 caught, 5 unviable, 0 missed) pass.
+- Decisions: a held profile (or any failed step) keeps the copy (`CopyKept`, like the snap): it is still listed; override and record are handled anyway. A malformed/over-limit/linked override is left as is with an error line, record kept, entries and copy still removed. A link/FIFO at the copy path is deleted before `modutil` runs (it would open the FIFO and hang). Record is deleted only if readable; unreadable ones are left. No record + key present: warn line "no record", override untouched. Tests run the command in a thread with a 40 s limit.
+- Not done / known issues: none.
+- Next session should: nothing for F218; the loop runs the verify. `doctor` (F220) should report the held-profile-with-copy state as above.

@@ -101,23 +101,30 @@ impl Fx {
         fs::create_dir_all(self.ov().parent().unwrap()).unwrap();
         fs::write(self.ov(), bytes).unwrap();
     }
+    /// The command, in a thread: a run that hangs (on a FIFO `modutil` opens) fails the test instead of the suite.
     fn go(&self, remove: bool) -> (Result<(), RegisterError>, String) {
         let args = RegisterArgs {
             module: Some(self.module.clone()),
             remove,
             refresh_only: false,
         };
-        let mut out = Vec::new();
-        let r = register_command_flatpak(
-            &args,
-            &self.f.env(),
-            Some(&self.flatpak),
-            1000,
-            |_| None,
-            &mut out,
-            false,
-        );
-        (r, String::from_utf8(out).unwrap())
+        let (env, flatpak) = (self.f.env(), self.flatpak.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            let r = register_command_flatpak(
+                &args,
+                &env,
+                Some(&flatpak),
+                1000,
+                |_| None,
+                &mut out,
+                false,
+            );
+            let _ = tx.send((r, String::from_utf8(out).unwrap()));
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(40))
+            .expect("the command did not return")
     }
     fn enable(&self) -> String {
         let (r, out) = self.go(false);
@@ -443,3 +450,28 @@ fn the_record_type_is_what_enable_writes() {
 
 #[path = "flatpak_disable/more.rs"]
 mod more;
+
+#[test]
+fn without_modutil_the_entries_and_the_copy_stay_and_it_is_said() {
+    for profiles in [false, true] {
+        let x = fx();
+        let p = x.profile(ROOT_A, "a.default");
+        x.enable();
+        if !profiles {
+            fs::remove_dir_all(&p).unwrap();
+            fs::remove_file(p.parent().unwrap().join("profiles.ini")).unwrap();
+        }
+        let empty = x.f.dir.path().join("emptypath");
+        fs::create_dir_all(&empty).unwrap();
+        let state = x.f.dir.path().join("state");
+        let out = x.f.binary(
+            &["setup", "browsers", "disable"],
+            &empty,
+            &[("XDG_STATE_HOME", state.to_str().unwrap())],
+        );
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(text.contains("was not found"), profiles, "{text}");
+        assert_eq!(out.status.success(), !profiles, "{text}");
+        assert_eq!(x.copy().exists(), profiles, "{text}");
+    }
+}
