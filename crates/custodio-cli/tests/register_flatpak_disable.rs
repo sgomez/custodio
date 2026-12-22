@@ -245,7 +245,7 @@ fn what_the_person_changed_in_between_survives() {
         (
             "group",
             b"[System Bus Policy]\ncom.rfirma.Custodio1=talk\n\n[Context]\nshared=ipc;\n",
-            b"[Context]\nshared=ipc;\n",
+            b"\n[Context]\nshared=ipc;\n",
             "removed",
         ),
         (
@@ -260,17 +260,10 @@ fn what_the_person_changed_in_between_survives() {
         x.profile(ROOT_A, "a.default");
         x.set_override(b"[Context]\nshared=network;\n");
         x.enable();
-        let _ = want;
         // The person edits the file after `enable`.
         fs::write(x.ov(), mid).unwrap();
         let out = x.disable();
-        let expect: &[u8] = match name {
-            "none" | "removed" => mid,
-            "key" => b"[System Bus Policy]\nx.Y=talk\n",
-            "group" => b"\n[Context]\nshared=ipc;\n",
-            _ => b"[System Bus Policy]\nz.W=own\n",
-        };
-        assert_eq!(fs::read(x.ov()).unwrap(), expect, "{name}\n{out}");
+        assert_eq!(fs::read(x.ov()).unwrap(), want, "{name}\n{out}");
         assert!(out.contains(text), "{name}: {out}");
         assert!(!x.state().exists(), "{name}");
     }
@@ -396,6 +389,8 @@ fn the_app_uninstalled_first_is_cleaned_and_nothing_at_all_is_silent() {
     fs::remove_dir_all(x.home().join(".local/share/flatpak/app")).unwrap();
     x.disable();
     assert_eq!(listed(&a, &x.copy()), 0);
+    assert!(!x.copy().exists());
+    assert!(!x.app().join("custodio").exists());
     assert!(!x.ov().exists());
     assert!(!x.state().exists());
     // Nothing at all.

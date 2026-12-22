@@ -172,6 +172,38 @@ fn links_at_the_override_and_its_directory_are_not_followed() {
     mkfifo(&z.ov());
     z.disable_fails();
     assert!(z.state().join(flatpak_record::RECORD_FILE).exists());
+    // A FIFO at `overrides/`: the run returns and the record is kept.
+    let w = fx();
+    w.profile(ROOT_A, "a.default");
+    w.enable();
+    let dir = w.ov().parent().unwrap().to_owned();
+    fs::remove_dir_all(&dir).unwrap();
+    mkfifo(&dir);
+    w.disable_fails();
+    assert!(w.state().join(flatpak_record::RECORD_FILE).exists());
+    assert!(fs::symlink_metadata(&dir).is_ok());
+}
+
+#[test]
+fn a_link_at_the_state_directory_is_not_followed() {
+    let x = fx();
+    x.profile(ROOT_A, "a.default");
+    x.enable();
+    let bytes = fs::read(x.ov()).unwrap();
+    let outdir = x.f.dir.path().join("outstate");
+    fs::rename(x.state(), &outdir).unwrap();
+    symlink(&outdir, x.state()).unwrap();
+    let before = snap(&outdir);
+    let out = x.disable();
+    assert_eq!(snap(&outdir), before, "{out}");
+    assert_eq!(fs::read(x.ov()).unwrap(), bytes, "{out}");
+    assert!(out.contains("no record"), "{out}");
+    assert!(
+        fs::symlink_metadata(x.state())
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
 }
 
 #[test]
@@ -210,14 +242,17 @@ fn planted_links_and_fifos_under_the_profile_roots_never_reach_outside() {
 
 #[test]
 fn a_root_that_is_a_link_to_an_outside_profile_is_not_edited() {
-    let x = fx();
-    let outside = x.f.dir.path().join("out");
-    x.f.root("../out", &["o.default"]);
-    let entry = outside.join("o.default");
-    fixture::add_by_hand(&entry, "Custodio", &x.module);
-    let before = snap(&outside);
-    fs::create_dir_all(x.app().join(".mozilla")).unwrap();
-    symlink(&outside, x.app().join(".mozilla/firefox")).unwrap();
-    let out = x.disable();
-    assert_eq!(snap(&outside), before, "{out}");
+    for root in [".mozilla/firefox", "config/mozilla/firefox"] {
+        let x = fx();
+        let outside = x.f.dir.path().join("out");
+        x.f.root("../out", &["o.default"]);
+        let entry = outside.join("o.default");
+        fixture::add_by_hand(&entry, "Custodio", &x.module);
+        let before = snap(&outside);
+        let link = x.app().join(root);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(&outside, &link).unwrap();
+        let out = x.disable();
+        assert_eq!(snap(&outside), before, "{root}\n{out}");
+    }
 }
