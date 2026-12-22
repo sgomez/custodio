@@ -68,7 +68,7 @@
         "F219"
       ],
       "verify": "just quick && scripts/test-e2e-flatpak.sh && ! grep -qs '^flatpak-' e2e/targets/debian13/skip.list e2e/targets/ubuntu2604/skip.list e2e/targets/fedora44/skip.list e2e/targets/alma10/skip.list e2e/targets/arch/skip.list && just e2e-cases debian13 'flatpak-*' && just e2e-cases ubuntu2604 'flatpak-*' && just e2e-cases fedora44 'flatpak-*' && just e2e-cases alma10 'flatpak-*' && just e2e-cases arch 'flatpak-*'",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F222",
