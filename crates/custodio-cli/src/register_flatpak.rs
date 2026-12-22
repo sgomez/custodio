@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::OFlags;
 
-use crate::browser_files::{FileError, LockState, lock_state, parse_profiles_ini, read_bounded};
+use crate::browser_files::{FileError, LockState, MAX_FILE_LEN, lock_state, parse_profiles_ini};
 use crate::cert_text::escape;
 use crate::flatpak_detect::{SYSTEM_ROOT, firefox_installed};
 use crate::flatpak_override::{self as ov, AddOutcome, Record};
@@ -57,19 +57,12 @@ impl FlatpakEnv {
 }
 
 /// The system installation root: a constant; under the test-only `fixture-root` feature, below the fixture root.
-#[cfg(feature = "fixture-root")]
 #[must_use]
 pub fn system_root() -> PathBuf {
-    std::env::var_os("CUSTODIO_FIXTURE_ROOT").map_or_else(
-        || PathBuf::from(SYSTEM_ROOT),
-        |r| PathBuf::from(r).join(SYSTEM_ROOT.trim_start_matches('/')),
-    )
-}
-
-/// The system installation root: a constant.
-#[cfg(not(feature = "fixture-root"))]
-#[must_use]
-pub fn system_root() -> PathBuf {
+    #[cfg(feature = "fixture-root")]
+    if let Some(r) = std::env::var_os("CUSTODIO_FIXTURE_ROOT") {
+        return PathBuf::from(r).join(SYSTEM_ROOT.trim_start_matches('/'));
+    }
     PathBuf::from(SYSTEM_ROOT)
 }
 
@@ -253,6 +246,11 @@ fn read_override(file: &Path) -> Result<Option<Vec<u8>>, String> {
     {
         return Err("its directory is a link or not a directory; left as it is".to_owned());
     }
+    read_plain(file, ov::MAX_FILE_LEN)
+}
+
+/// Up to `max + 1` bytes of a regular file, opened without following a link or blocking on a FIFO.
+fn read_plain(file: &Path, max: usize) -> Result<Option<Vec<u8>>, String> {
     // Open first and look at the open file: a link is refused by the kernel, a FIFO does not block the open.
     let flags = i32::try_from(OFlags::NOFOLLOW.union(OFlags::NONBLOCK).bits()).unwrap_or(0);
     let f = match OpenOptions::new().read(true).custom_flags(flags).open(file) {
@@ -270,7 +268,7 @@ fn read_override(file: &Path) -> Result<Option<Vec<u8>>, String> {
         return Err("it is a link or not a regular file; left as it is".to_owned());
     }
     let mut bytes = Vec::new();
-    f.take(ov::MAX_FILE_LEN as u64 + 1)
+    f.take(max as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| format!("cannot read it: {}", why(&e)))?;
     Ok(Some(bytes))
@@ -395,7 +393,8 @@ fn label(path: &Path, app: &Path) -> String {
 }
 
 fn read_index(ini: &Path, root: &Path) -> Result<Vec<PathBuf>, FileError> {
-    let Some(bytes) = read_bounded(ini)? else {
+    let name = ini.display().to_string();
+    let Some(bytes) = read_plain(ini, MAX_FILE_LEN).map_err(|e| FileError::new(&name, e))? else {
         return Ok(Vec::new());
     };
     Ok(parse_profiles_ini(&ini.display().to_string(), &bytes)?.directories(root))
