@@ -118,3 +118,9 @@ with an empty context.
 - Known issue: the first `e2e-vm full` run failed once in `vm-fingerprint-fallback-finger` (events lacked `approved`; sudo password prompt raced), passing on rerun and in `lacking`. M8 does not touch it; likely a timing flake of that case, not fixed here.
 - Not claimed: acceptance 7, 8, 9 (a person's). `SPEC_DEVIATIONS.md` does not exist, so no M8 entries.
 - Next session should: nothing; the loop runs the verify.
+
+### 2026-12-22 — F224 — attempt 2
+- Done: NEXT_FINDINGS fixed. The `vm-fingerprint-*` flake is diagnosed (`docs/findings/F224.md`): reproduced only under host CPU load; two harness races, no product cause. (1) `fingerprint-pty.py` retypes a password the reader's tty flush dropped (only while no output came back for 2 s and echo is off, max 4 writes); (2) `fingerprint.sh` `touch_scan` retries the scan until `/run/fpvirt/sock` accepts. 4 loaded runs of `vm-fingerprint-*`: 12/12 ok each. Commit `fix(F224): wait for the reader and the scan socket...`.
+- Rerun on the fixed tree: `e2e-vm full` passed (71 cases accounted for, 12 `snap-*` run, 0 unknown, snap step 103 s) and `e2e-vm lacking` passed (71 accounted for). Other suites passed on attempt 1 and the later change touches only `e2e/vm` fingerprint files and docs; `just quick` passed.
+- Not claimed: acceptance 7, 8, 9 (a person's). No `SPEC_DEVIATIONS.md`.
+- Next session should: nothing; the loop runs the verify.
