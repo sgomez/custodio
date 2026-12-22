@@ -69,5 +69,6 @@ with an empty context.
 ### 2026-12-22 — F219 — attempt 1
 - Done: `register_flatpak_refresh.rs` (walk without following links, `refresh_copy`; `None` when no copy), `refresh_only_command` handles snap then Flatpak copy (one line and one journal entry each, failures joined, status non-zero), `flatpak_refresh_line` ("flatpak copy"), help text, both unit `Description=`s, `check_user_units.py` check, 4 negative controls in `test-user-refresh-units.sh`, `tests/register_flatpak_refresh.rs` (10 tests), file in the `mutants` line. `just quick`, the test file and the units script pass.
 - Decisions: a home without a Flatpak copy gets no Flatpak line and no journal entry; a link/non-directory at the app directory or `custodio/` is a failure line (status 1).
-- Not done / known issues: `just mutants-diff F219` not yet run (step 4).
-- Next session should: run it, kill survivors, tick step 4.
+- Later: `just mutants-diff F219` (2 min): 21 mutants, 17 caught, 4 unviable, 0 missed after a test for unsearchable directories. All steps ticked.
+- Not done / known issues: none.
+- Next session should: nothing for F219; the loop runs the verify.

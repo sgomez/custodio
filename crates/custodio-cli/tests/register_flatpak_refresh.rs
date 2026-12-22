@@ -406,3 +406,21 @@ fn each_copy_gets_one_journal_entry_in_the_snaps_format() {
         "{entries:?}"
     );
 }
+
+#[test]
+fn a_directory_that_cannot_be_searched_is_a_failure_not_an_absent_copy() {
+    for rel in [".var/app", ".var/app/org.mozilla.firefox/custodio"] {
+        let x = fx();
+        x.plant(COPY, b"stale", 0o755);
+        let dir = x.f.home().join(rel);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let (code, out) = x.refresh();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(code, Some(1), "{rel}: {out}");
+        assert!(
+            out.contains("flatpak copy") && out.contains("cannot look at"),
+            "{rel}: {out}"
+        );
+        assert_eq!(fs::read(x.copy()).unwrap(), b"stale", "{rel}");
+    }
+}
