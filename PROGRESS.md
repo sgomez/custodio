@@ -32,3 +32,9 @@ with an empty context.
 - Decisions: none new.
 - Not done / known issues: none. NEXT_FINDINGS.md is answered (stale).
 - Next session should: nothing for F215; later features store `created_group` in the record.
+
+### 2026-12-22 — F216 — attempt 1
+- Done: `flatpak_detect.rs` (paths only, no `Command`), `flatpak_record.rs` (reuses `flatpak_override::Record`; `state_dir`, `read`, `write`), both test files, both in the `mutants` line. `just quick`, both test files, `just mutants-diff F216` (33 caught, 3 unviable, 0 missed) pass.
+- Decisions: per the evaluator's notes, no fake-`flatpak`/`PATH` test (needs `set_var`, unsafe); "never runs flatpak" is by construction (paths in, bool out). `XDG_STATE_HOME` with any `..` or under `<home>/.var/app` falls back to the default. An existing state directory keeps its mode. The record file is `flatpak-firefox` (`key=bool` lines, limit 55 bytes = the longest valid record); `state_dir` takes the variable's value as an argument. A link at the state directory is refused by `write` and `read`.
+- Not done / known issues: none.
+- Next session should: nothing for F216; the loop runs the verify.
