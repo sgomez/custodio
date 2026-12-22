@@ -68,6 +68,8 @@ wait_for() { local s=$1; shift; export -f has_device stages_at_least; export FP 
 # shellcheck disable=SC2329 # run by wait_for, through sh
 has_device() { fprintd-list "$USER_FP" 2>&1 | grep -q 'Device at'; }
 touch_id() { python3 -I -c "import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect('/run/fpvirt/sock'); s.sendall(('SCAN '+sys.argv[1]+'\n').encode()); s.shutdown(socket.SHUT_WR)" "$1"; }
+# the socket file exists before its listener accepts (a loaded guest): the scan is sent when the connection is taken, tried for 10 s
+touch_scan() { export -f touch_id; timeout 10 bash -c 'until "$@" > /dev/null 2>&1; do sleep 0.1; done' touch_scan touch_id "$1"; }
 ver() { dpkg-query -W -f='${Version}' "$1" 2> /dev/null || echo unknown; }
 # shellcheck disable=SC2329 # run by wait_for, through sh
 stages_at_least() { [ "$(grep -c 'enroll-' "$FP/enroll.out")" -ge "$1" ]; }
@@ -110,7 +112,7 @@ enroll_finger() { # five scans of the same id, each when the previous stage was 
     for i in 1 2 3 4 5; do
         wait_for 10 stages_at_least "$((i - 1))" || true
         if wait_for 10 test -S /run/fpvirt/sock; then sock=yes; fi # the socket exists only while the device is open (the enrolment holds it)
-        touch_id enrolled-finger || true
+        touch_scan enrolled-finger || true
     done
     wait "$enroll" || true
 }
