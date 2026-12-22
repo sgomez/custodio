@@ -84,3 +84,9 @@ with an empty context.
 - Decisions: the `Warn` skips (link or special file at a root, `profiles.ini` or profile dir) stay silent in doctor, as for native profiles; `planted_links_are_not_followed` already asserts nothing is listed for them.
 - Not done / known issues: none.
 - Next session should: nothing for F220; the loop runs the verify.
+
+### 2026-12-22 — F221 — attempt 1
+- Done: `e2e/flatpak.py` (judge), `scripts/test-e2e-flatpak.sh` (accepted set, starting-state controls and one or more controls per case; in the `quick` list), `e2e/flatpak-run.sh` + `flatpak-user.sh` (fixture `/var/lib/flatpak/app/org.mozilla.firefox/current -> x86_64/stable`, `active` a directory; two accounts via `su -l`; snapshots by root with `runuser -u … modutil -list`), wired in `cases.list`, `select.sh` (`flatpak` phase after doctor), `guest.sh`, `test-e2e-select.sh`. `just e2e-cases <target> 'flatpak-*'` passed on debian13, ubuntu2604, fedora44, alma10, arch (step ~4 s per target, 14 s wall for a single-case run); skip-list grep and `just quick` pass. To stay under the 5000-token gate, a few comments of `guest.sh` were shortened.
+- Decisions: the key line is judged as "the original with exactly one `com.rfirma.Custodio1=talk` line removed equals the original" and under `[System Bus Policy]`. Product facts the judge states: `enable`/`refresh`/`disable` exit 0; key `none` exits 0 with a warn line naming the key and `none`; `disable` without a record warns with the key name and removes nothing. The exit trap kills the accounts' user manager (`loginctl terminate-user`) before `userdel`; `cmp` does not exist on arch, so the trap check compares text.
+- Not done / known issues: none.
+- Next session should: nothing for F221; the loop runs the verify.
