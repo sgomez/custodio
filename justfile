@@ -176,6 +176,7 @@ test-scripts:
     scripts/test-docs-install-flatpak.sh
     scripts/test-docs-guide.sh
     scripts/test-docs-manual-m7.sh
+    scripts/test-docs-manual-m8.sh
     scripts/test-docs-install.sh
     scripts/test-docs-readme.sh
     scripts/test-docs-install-register.sh

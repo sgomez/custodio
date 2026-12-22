@@ -1,3 +1,83 @@
+## [unreleased]
+
+### 🚀 Features
+
+- *(F215)* Add flatpak override parser, edits and fuzz target
+- *(F215)* Kill mutation survivors and tick contract
+- *(F216)* Add flatpak detection and the enable record
+- *(F217)* Enable covers the flathub firefox
+- *(F218)* Disable restores what enable changed for the flathub firefox
+- *(F219)* Refresh renews the flatpak copy and the units name the flatpak
+- *(F220)* Doctor lists the flatpak profiles in its profiles check
+- *(F221)* Add flatpak enable, refresh and disable e2e cases on every target
+- *(F222)* Document the Flathub Firefox in install, doctor, README and the man page
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update serde_json and yanked crates
+- *(deps)* Move rsa to 0.10.0 and drop the marvin exception
+- *(F215)* Record group creation so remove gives back the original bytes
+- *(F220)* Doctor reports an unreadable flatpak profiles.ini as could not check
+
+### 📚 Documentation
+
+- Add the M7 section to the milestones
+- Mark m5 and m6 done and record the real fingerprint reader run
+- Open milestone M8
+- Add spec drafted by the planner
+- Record the M8 flatpak route and rewrite the spec
+- Record the M8 features
+- *(F215)* Add contract
+- *(F215)* Revise contract
+- *(F215)* Amend contract to record whether the group was created
+- *(F215)* Block on which SPEC rule wins for a pre-existing empty group
+- Answer the blocked question
+- *(F215)* Record that the answered finding is resolved
+- *(F216)* Add contract
+- *(F217)* Add contract
+- *(F217)* Revise contract
+- *(F217)* Record the mutation survivors to kill
+- *(F218)* Add contract
+- *(F219)* Add contract
+- *(F220)* Add contract
+- *(F220)* Tick the contract and record progress
+- *(F221)* Add contract
+- *(F221)* Address evaluator notes in the contract
+- *(F222)* Add contract
+- *(F222)* Address evaluator notes in the contract
+- *(F223)* Add contract
+- *(F223)* Address evaluator notes in the contract
+
+### 🎨 Styling
+
+- *(deps)* Fold the rsa dependency onto one line for taplo
+
+### 🧪 Testing
+
+- Give the zsh completion rig a package's modes under any umask
+- Skip insecure fpath directories in the zsh completion rig
+- Type into zsh only when its line editor is ready and the tab is done
+- *(F217)* Kill survivors of the flatpak enable
+- *(F217)* Kill the mutation survivors and finish the contract
+- *(F218)* Kill the mutation survivors and finish the contract
+- *(F218)* Cover state-dir link, both root links, fifo at overrides and the uninstalled copy
+- *(F219)* Kill the mutation survivors and finish the contract
+
+### ⚙️ Miscellaneous Tasks
+
+- Close the mutants issues when a sweep of main passes
+- Publish the packages to the github release on a version tag
+- *(deps)* Bump taiki-e/install-action
+- *(deps)* Bump taiki-e/install-action
+- Update milestones
+- Update idea
+- Add feature list drafted by the initializer
+
+### 💼 Other
+
+- *(deps-dev)* Bump the npm group across 1 directory with 2 updates
+- *(deps)* Bump the cargo group across 1 directory with 12 updates
+- *(deps)* Bump rand
 ## [0.9.0] - 2026-11-23
 
 ### 🚀 Features

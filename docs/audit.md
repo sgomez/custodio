@@ -92,6 +92,23 @@ entry with a caller, adds at most 1 s to it, and a failing lookup is `undetermin
   `xdg-dbus-proxy`, so for a flatpak caller `CUSTODIO_PID` (and the process the app-id is looked up for) is the
   pid of the proxy, not of the application. `CUSTODIO_UID` is the user's.
 
+### The Flathub Firefox
+
+For a call from the Flathub Firefox (`custodio setup browsers enable` registers its copy of the module) the entry names the proxy as the
+caller and Firefox only as a record. The journal fields and the dialog say:
+
+| Field | Value for a call from `org.mozilla.firefox` |
+|---|---|
+| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process, so its dialog names `xdg-dbus-proxy` |
+| `CUSTODIO_UID` | the user's uid |
+| `CUSTODIO_APP_ID_STATE` | `read` |
+| `CUSTODIO_APP_ID` | `org.mozilla.firefox` |
+| `CUSTODIO_TRANSPORT` | `bus` |
+
+Search for the app's calls with `journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_APP_ID=org.mozilla.firefox`.
+An entry with the state `none` or `undetermined` for a call you made from the Flatpak means the app-id could not be read: the call still
+asked polkit, and only the record is missing. A call from the Flatpak can be any of the five methods; each has its own entry.
+
 ## Transport
 
 `CUSTODIO_TRANSPORT` is `bus` for a call on the system bus and `socket` for a call on a snap socket (`Sign`
@@ -436,6 +453,8 @@ journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERAT
   They do not say who sat at the keyboard, and a shared account looks like one user.
 - **A true app-id.** See "Flatpak app-id": the value is read from a cgroup scope name, and a process that
   can create such a scope can choose it.
+- **That an entry names Firefox.** For a call from the Flathub Firefox the pid is the proxy's, and the entry's process is
+  `xdg-dbus-proxy`. `org.mozilla.firefox` is the record in `CUSTODIO_APP_ID`, read from a scope name as above.
 - **Pid reuse.** A process id is reused after the process exits; `CUSTODIO_PID` may no longer
   belong to the process that asked when you read the entry. Use it with the timestamp.
 - **Rate limiting.** journald may drop or delay entries when a service logs too much
