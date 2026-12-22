@@ -91,9 +91,9 @@ Close the browser before and open it again after.",
             CommandSpec {
                 name: "refresh",
                 path: "setup browsers refresh",
-                summary: "update the Firefox snap's copy of the module",
+                summary: "update the Firefox snap's and Flatpak's copy of the module",
                 usage: "[--module <path>]",
-                description: "Updates the copy of the module that the Firefox snap loads, if it differs. It changes no profile.\n\
+                description: "Updates the copy of the module that the Firefox snap or the Flatpak Firefox loads, if there is one and it differs.\nIt creates no copy and changes no profile.\n\
 It runs on its own at each login (custodio-refresh.service); run it by hand only after updating\n\
 Custodio, if you do not want to log out and in.",
                 args: &[],

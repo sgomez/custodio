@@ -1,4 +1,4 @@
-# Per-user refresh of the module copy in the Firefox snap (SPEC Design 4). The snap cannot read /usr/lib/custodio, so
+# Per-user refresh of the module copy in the Firefox snap and the Flatpak Firefox (SPEC Design 3 and 4). The snap cannot read /usr/lib/custodio, so
 # `custodio setup browsers enable` keeps a copy in ~/snap/firefox/common; this runs only the refresh part, as the user, at every login
 # (default.target.wants/) and each time custodio-refresh.path sees the installed module change. It changes nothing when
 # the user has no copy. The command's output goes to this unit's journal through stderr; the command also sends its own
@@ -7,7 +7,7 @@
 # NoNewPrivileges= needs no namespace; the sandboxing directives that do (ProtectSystem=, PrivateNetwork=) are left out because
 # a user manager that may not create user namespaces (Ubuntu's default) would not start the unit at all.
 [Unit]
-Description=Refresh the Custodio module copy in the Firefox snap
+Description=Refresh the Custodio module copy in the Firefox snap and the Flatpak
 # The root user manager has no snap to refresh, and the command refuses to run as root.
 ConditionUser=!root
 
