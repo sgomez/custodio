@@ -250,7 +250,7 @@ pub(crate) fn read_override(file: &Path) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// Up to `max + 1` bytes of a regular file, opened without following a link or blocking on a FIFO.
-fn read_plain(file: &Path, max: usize) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_plain(file: &Path, max: usize) -> Result<Option<Vec<u8>>, String> {
     // Open first and look at the open file: a link is refused by the kernel, a FIFO does not block the open.
     let flags = i32::try_from(OFlags::NOFOLLOW.union(OFlags::NONBLOCK).bits()).unwrap_or(0);
     let f = match OpenOptions::new().read(true).custom_flags(flags).open(file) {

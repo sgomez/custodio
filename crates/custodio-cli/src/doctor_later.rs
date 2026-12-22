@@ -45,6 +45,8 @@ pub struct ProfileFact {
     /// The snap's copy, for a profile of the Firefox snap.
     pub copy: Option<Copy>,
     pub entry: Entry,
+    /// What more is known about a profile of the Flatpak Firefox.
+    pub flatpak: Option<crate::doctor_flatpak::Flatpak>,
 }
 
 /// What check 4 observed.
@@ -85,6 +87,9 @@ const AGAIN: &str = "fix what is named, then run 'custodio doctor' again";
 
 /// The state of one profile, what it says and what to do.
 fn profile_state(p: &ProfileFact) -> (State, String, Option<&'static str>) {
+    if let Some(f) = &p.flatpak {
+        return crate::doctor_flatpak::state(&p.entry, f);
+    }
     let register = Some("custodio setup browsers enable, then restart the browsers");
     match (&p.copy, &p.entry) {
         (Some(Copy::CouldNot(why)), _) => (

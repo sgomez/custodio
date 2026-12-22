@@ -147,11 +147,8 @@ fn observed(
     }
 }
 
-#[test]
-fn the_doctor_fixes_name_commands_that_parse() {
-    use crate::doctor_decide::*;
+fn firefox_facts() -> Vec<crate::doctor_later::Firefox> {
     use crate::doctor_later::{Copy, Entry, Firefox, ProfileFact};
-    use crate::fingerprint_decide::{FileState, VendorState, file_bytes};
     let entries = [
         Entry::Present("n".into()),
         Entry::PresentElsewhere("n".into()),
@@ -178,10 +175,19 @@ fn the_doctor_fixes_name_commands_that_parse() {
                 browser: "Firefox",
                 path: "/home/u/.mozilla/firefox/x".into(),
                 copy: copy.clone(),
+                flatpak: None,
                 entry: entry.clone(),
             }]));
         }
     }
+    firefoxes
+}
+
+#[test]
+fn the_doctor_fixes_name_commands_that_parse() {
+    use crate::doctor_decide::*;
+    use crate::fingerprint_decide::{FileState, VendorState, file_bytes};
+    let firefoxes = firefox_facts();
     let mut texts = Vec::new();
     for firefox in firefoxes {
         for polkit_file in [

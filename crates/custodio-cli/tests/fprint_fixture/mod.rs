@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
@@ -102,6 +102,24 @@ impl Fx {
         let mut tree = Tree::new();
         walk(self.root(), self.root(), &mut tree);
         tree
+    }
+
+    /// Every path under the root with its modification time (seconds, nanoseconds), links not followed.
+    pub fn mtimes(&self) -> BTreeMap<String, (i64, i64)> {
+        fn go(root: &Path, dir: &Path, out: &mut BTreeMap<String, (i64, i64)>) {
+            for e in fs::read_dir(dir).unwrap() {
+                let p = e.unwrap().path();
+                let m = fs::symlink_metadata(&p).unwrap();
+                let rel = p.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                out.insert(rel, (m.mtime(), m.mtime_nsec()));
+                if m.is_dir() {
+                    go(root, &p, out);
+                }
+            }
+        }
+        let mut out = BTreeMap::new();
+        go(self.root(), self.root(), &mut out);
+        out
     }
 
     pub fn run(&self, args: &[&str]) -> Output {

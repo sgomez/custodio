@@ -29,6 +29,7 @@ mod command_names;
 pub mod delete;
 pub mod doctor_cmd;
 pub mod doctor_decide;
+pub mod doctor_flatpak;
 pub mod doctor_later;
 pub mod error;
 pub mod failure;
