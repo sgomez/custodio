@@ -81,7 +81,7 @@
         "F220"
       ],
       "verify": "just quick && scripts/test-docs-install-flatpak.sh && scripts/test-docs-readme.sh && scripts/test-docs-install.sh && scripts/test-docs-install-register.sh && scripts/test-docs-fingerprint.sh && cargo test -p custodio-cli --test help --locked && cargo test -p custodio-cli --test setup --locked",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F223",
