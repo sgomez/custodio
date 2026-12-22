@@ -15,7 +15,7 @@
       "description": "Two pure decisions of custodio-cli, tested in `crates/custodio-cli/tests/flatpak_detect.rs` and `crates/custodio-cli/tests/flatpak_record.rs`. (1) Detection (SPEC Design 1): `org.mozilla.firefox` is installed when `/var/lib/flatpak/app/org.mozilla.firefox/current/active` or `<home>/.local/share/flatpak/app/org.mozilla.firefox/current/active` exists (system and user installations); the command never runs `flatpak`. Tests cover: neither, system only, user only, both, `active` a dangling link, `active` a regular file, and a `current` that links to a branch other than `stable` (it points to `<arch>/<branch>`) not counted as installed. (2) The record (Design 1.4, Threat model 'Where the record lives'): its path is `$XDG_STATE_HOME/custodio/` (default `~/.local/state/custodio/` when XDG_STATE_HOME is unset, empty or relative), never under `~/.var/app/`; it stores whether `enable` added the key, whether it created the group and whether it created the override file; it is written atomically (temporary file beside it, then rename, mode 0600, directory 0700) and read with a bounded parser that refuses a malformed, oversized or link record as 'no record'. Tests cover the round trip, each refusal, and the path rules. Both new source files are added to the custodio-cli line of the `mutants` recipe.",
       "depends_on": [],
       "verify": "just quick && cargo test -p custodio-cli --test flatpak_detect --locked && cargo test -p custodio-cli --test flatpak_record --locked && just mutants-diff F216",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F217",
