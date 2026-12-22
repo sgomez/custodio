@@ -46,7 +46,7 @@
         "F217"
       ],
       "verify": "just quick && cargo test -p custodio-cli --test register_flatpak_refresh --locked && scripts/test-user-refresh-units.sh && just mutants-diff F219",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F220",
