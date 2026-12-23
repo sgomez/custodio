@@ -107,7 +107,7 @@ caller and Firefox only as a record. The journal fields say:
 
 Search for the app's calls with `journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_APP_ID=org.mozilla.firefox`.
 An entry with the state `none` or `undetermined` for a call you made from the Flatpak means the app-id could not be read: the call still
-asked polkit, and only the record is missing. A call from the Flatpak can be any of the five methods; each has its own entry.
+asked polkit, and only the record is missing. The Flatpak can call all five methods; `ListKeys` asks nothing and leaves no entry, the other four each have their own.
 
 ## Transport
 

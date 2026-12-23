@@ -25,7 +25,7 @@ Flatpak handling with a fixture installation; the runs on Fedora 44 and Bazzite 
 - **The Flathub Firefox (`org.mozilla.firefox`).** `custodio setup browsers enable` now also allows the Flatpak to talk to the
   Custodio service on the system bus (a per-user Flatpak override that grants `com.rfirma.Custodio1=talk`, to that app only), places
   a copy of the module in the app's own directory and registers it in every profile under both of the app's profile roots.
-  `setup browsers disable` undoes what `enable` changed and nothing else, and `setup browsers refresh` renews the copy at each
+  `setup browsers disable` puts the override back and removes the copy and every Custodio entry in the profiles, and `setup browsers refresh` renews the copy at each
   login. A key you set yourself for that permission is never changed. Every signature still asks polkit.
 - **`custodio doctor`** reports each state of the Flatpak profile (registered, no copy, an override that is missing or says
   something else) with the fix, and changes nothing. See [docs/doctor.md](doctor.md).
@@ -52,7 +52,7 @@ holds for the Flatpak Firefox, and after `enable` or `disable`.
 ## Known limits
 
 The limits are in the [threat model](threat-model.md#not-guaranteed). In short for this release: the Flatpak Firefox reaches every
-method of the service, not only listing and signing, each behind its own polkit dialog; the journal has the pid of
+method of the service, not only listing and signing, each behind its own polkit dialog except listing, which asks nothing; the journal has the pid of
 `xdg-dbus-proxy`, not Firefox's, GNOME's dialog names no program, and the app-id `org.mozilla.firefox` is a record; the copy
 of the module in the app's directory can be rewritten by the sandboxed app; and the route rests on Flatpak behaviour that a later Flatpak or Flathub manifest may change, which
 shows as the module listed in Firefox's security devices with no token. The limits of the previous releases stand.

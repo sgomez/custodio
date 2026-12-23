@@ -1531,7 +1531,7 @@ A person reads [docs/threat-model.md](threat-model.md) and [docs/audit.md](audit
 contradicted by another document, with the file and the line. Nothing is run here.
 
 ```text
-Items to find: every method reachable from the Flatpak (five) with its own dialog, against list and sign on the snap socket;
+Items to find: every method reachable from the Flatpak (five), each with its own dialog except `ListKeys`, against list and sign on the snap socket;
 the journal has the pid of xdg-dbus-proxy, GNOME's dialog names no program, and the app-id org.mozilla.firefox is a record; the copy can be rewritten by the sandboxed
 app; the route rests on Flatpak behaviour and its failure shows as the module listed with no token; one permission, one app, one user;
 disable restores what enable changed; the record lives outside the sandbox; the files under ~/.var/app/org.mozilla.firefox are hostile

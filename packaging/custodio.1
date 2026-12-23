@@ -166,6 +166,12 @@ it also keeps a copy of the module at
 .IR ~/snap/firefox/common/libcustodio_pkcs11.so ,
 written beside its target and renamed into place (a link at that path is replaced, never followed), and registers that copy in the snap's profiles.
 A copy is made only when the snap has a profile.
+If a snap profile already has an entry for the installed module, that entry is kept and the copy is still placed, but that profile does not use it:
+the copy is not a sign that a profile points to it.
+On every run, a copy whose bytes differ from the module is replaced at the same path and reported as
+.BR replaced ;
+a run never creates a copy where there was none unless it registers a snap profile.
+If a copy cannot be replaced, its line is \fBFAIL\fR with the reason and the exit status is 1.
 .PP
 For the Flathub Firefox (\fBorg.mozilla.firefox\fR, branch \fBstable\fR, in the system or the user Flatpak installation, found by its files; \fBflatpak\fR is not run),
 .B setup browsers enable
@@ -178,23 +184,21 @@ and
 and adds to the app's per-user override the permission
 .B com.rfirma.Custodio1=talk
 (under \fB[System Bus Policy]\fR), so that the sandbox may talk to the service.
-Before it changes the override it records whether the key was there, and its value, in a file in
+Before it changes the override it records whether it adds the key, the group and the file, in a file in
 .IR $XDG_STATE_HOME/custodio
 (by default
 .IR ~/.local/state/custodio ).
-If the key is already set to
-.BR none ,
-it is left alone, with a warning that names the key and the value.
+If the key already has another value
+.RB ( none ,
+.B see
+or
+.BR own ),
+it is left alone, with a warning that names the key and the value, and nothing is registered for the app.
 The restart advice names the Flatpak Firefox.
-If a snap profile already has an entry for the installed module, that entry is kept and the copy is still placed, but that profile does not use it:
-the copy is not a sign that a profile points to it.
-On every run, a copy whose bytes differ from the module is replaced at the same path and reported as
-.BR replaced ;
-a run never creates a copy where there was none unless it registers a snap profile.
-If a copy cannot be replaced, its line is \fBFAIL\fR with the reason and the exit status is 1.
+A copy that differs from the module is replaced, as for the snap.
 .TP
 .B \-\-module \fIpath\fR
-Use this library instead of the installed one (\fBenable\fR), or copy from it to the snap's copy (\fBrefresh\fR).
+Use this library instead of the installed one (\fBenable\fR), or copy from it to the snap's and the Flatpak's copies (\fBrefresh\fR).
 It must exist: otherwise one error is printed and nothing is changed.
 .PP
 .B setup browsers disable
@@ -213,7 +217,7 @@ the key is removed if
 added it, and an override file that it created is deleted when it is empty.
 Without a record it warns, naming the key, and leaves the override as it is.
 A malformed override is left as it is, with an error line.
-If a snap profile is open, that profile keeps its entry and the copy stays, the profile is named, and the exit status is 1.
+If a profile of the snap or the Flatpak is open, that profile keeps its entry and the copy stays, the profile is named, and the exit status is 1.
 .PP
 .B setup browsers refresh
 only replaces the snap copy if it exists and its bytes differ from the module's (from the library given with

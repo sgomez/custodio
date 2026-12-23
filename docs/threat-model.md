@@ -36,9 +36,10 @@ to that caller it looks exactly like a key that does not exist.
   state directory or the key files, and the maintainer scripts, which run as root, do not read, copy or log key material.
 - **The Firefox snap socket** (below): a peer that is not the Firefox snap, a call beyond listing and signing, a socket
   replaced by the snap, and a peer that exhausts the service.
-- **The Flatpak Firefox** (below): every call asks polkit about the process the bus pins, the app's `xdg-dbus-proxy`; the app-id
-  is a record, never an authorization. One permission, one app, one user. `disable` restores what `enable` changed. Failure is closed.
-- **The registration command** (below): it must not write outside the user's own browser profiles and snap directory.
+- **The Flatpak Firefox** (below): every signature, import, deletion and replacement asks polkit about the process the bus pins, the app's
+  `xdg-dbus-proxy`; the app-id is a record, never an authorization. One permission, one app, one user. `disable` restores what `enable`
+  changed. Failure is closed.
+- **The registration command** (below): it writes only to the user's files named there.
 - **The fingerprint command** ([docs/fingerprint.md](fingerprint.md)). `custodio setup fingerprint enable` writes one file,
   `/etc/pam.d/polkit-1`, and only when the vendor file it includes exists; on a system it does not know it refuses rather than guesses. It
   must not lock anyone out of polkit (a failed or missing finger falls back to the password), never destroys a file it did not write,
@@ -61,8 +62,9 @@ Custodio does not defend against:
 - **Physical access, a compromised kernel,** attacks on the TPM or its bus (interposers, fault injection), firmware TPM
   vulnerabilities and TPM side channels.
 - **Tampering with the journal by root** or a group allowed to change journal files; the Linux audit subsystem; forwarding entries.
-- **A compromise of snapd, of AppArmor or of the snap's publisher,** and a snap whose confinement was loosened
-  (devmode, classic confinement). Escapes from the flatpak sandbox and flaws in `xdg-dbus-proxy`.
+- **A compromise of snapd, of AppArmor or of the snap's publisher,** and a snap whose confinement was loosened (devmode, classic
+  confinement). Escapes from the Flatpak sandbox, flaws in `bubblewrap`, `xdg-dbus-proxy` or Flatpak, and a compromise of Flathub or
+  Mozilla's build.
 - **fprintd, libfprint and the reader's driver.** Whether a finger is matched, and by what, is theirs. Custodio only asks PAM.
 - **An administrator who edits PAM after `enable`.** A file that was edited is the administrator's: Custodio does not touch it again,
   and a change that removes the vendor include or the fingerprint line is theirs to answer for.
@@ -122,15 +124,15 @@ Custodio does not defend against:
   Omarchy ([report](reports/polkit-fingerprint.md)), not on them; where their polkit keeps its PAM file was not checked. On them `enable`
   proceeds only when the vendor file is at `/usr/lib/pam.d/polkit-1` and there is no `/etc/pam.d/polkit-1`, and refuses otherwise.
 - **That the Flatpak Firefox reaches no more than the snap.** It reaches every method (`ImportP12`, `ListKeys`, `DeleteKey`,
-  `ReplaceCertificate`, `Sign`), each behind its own polkit dialog; the snap socket offers list and sign only. A compromised Firefox can
-  ask to delete a key, and it is lost if you approve. Narrowing it would need a decision on the app-id, and any native program of yours
-  already reaches every method.
+  `ReplaceCertificate`, `Sign`), each behind its own polkit dialog except `ListKeys`; the snap socket offers list and
+  sign only. A compromised Firefox can read your keys' ids and certificates unseen, and ask to delete a key, lost if you approve.
+  Narrowing it would mean deciding on the app-id; any native program of yours reaches every method.
 - **That the dialog or the journal names Firefox.** GNOME's dialog names no program; the journal has the pid of `xdg-dbus-proxy`, and `org.mozilla.firefox` only
   as the record `CUSTODIO_APP_ID` ([docs/audit.md](audit.md#the-flathub-firefox)).
 - **That the Flatpak's copy of the module is safe from the app.** The sandboxed app can rewrite `~/.var/app/org.mozilla.firefox/custodio/`, as the
   snap can its copy; it gets only what it already has, since it runs that code itself.
-- **That the route lasts.** It rests on Flatpak behaviour that a later Flatpak or Flathub manifest may change. If it breaks nothing is
-  exposed: the module is listed in Firefox's security devices with no token, and no key is offered. The service shows no error.
+- **That the route lasts.** It rests on Flatpak behaviour that a later Flatpak or Flathub manifest may change. If it breaks, nothing is
+  exposed: Firefox's security devices list the module with no token. The service shows no error.
 - **Several dialogs per page.** TLS client authentication signs once per handshake, and each signature asks.
 
 ## The Firefox snap socket
@@ -164,10 +166,10 @@ It shows as **the registered copy sees no slot**: Firefox's security devices lis
 service shows no error; the end-to-end test on Ubuntu 26.04 detects the day it changes. Only the `firefox` snap gets a socket: Chromium,
 Thunderbird and a parallel instance (`firefox_x`) see no slot. The Flatpak Firefox has its own route, below.
 
-**What stays true even with the socket working.** A compromised Firefox snap can list your keys and ask for signatures; each request
-shows a polkit dialog, as on the bus, and if you approve one without reading it you have authorized the snap. The module copy in the snap
-is code in your home that the browser loads as you, so its integrity rests on your account: a hostile process of your uid can replace it
-(out of scope above). The socket exposes no more than the bus does to a caller with your uid.
+**What stays true even with the socket working.** A compromised Firefox snap can list your keys unasked and request
+signatures; each signature shows a polkit dialog, as on the bus, and if you approve one without reading it you have authorized the snap.
+The module copy in the snap is code in your home that the browser loads as you, so its integrity rests on your account: a hostile process
+of your uid can replace it (out of scope above). The socket exposes no more than the bus does to a caller with your uid.
 
 ## The Flatpak Firefox
 
@@ -183,20 +185,19 @@ The app-id comes from a cgroup scope name, goes to the journal as `CUSTODIO_APP_
 or a value you set for this key (`none`, `see` or `own` stays, and the command says so). `disable` removes the key only if `enable`
 added it and it is still `talk`, and deletes the override file only if `enable` created it and nothing else is in it. What `enable` added
 is recorded under `$XDG_STATE_HOME/custodio/` (default `~/.local/state/custodio/`), out of the sandbox's reach, so it cannot make
-`disable` leave the permission behind. Run `disable` before you remove the package: the package scripts never run `flatpak`.
+`disable` leave the permission behind.
 
-**Hostile input.** The app writes under `~/.var/app/org.mozilla.firefox/`, so what the command reads there is untrusted; the rules of
-the registration command apply (bounded and fuzzed parsers, no symlink followed into a write, profile lock, atomic writes, only
-Custodio's entries touched). Escapes from the sandbox, flaws in `bubblewrap`, `xdg-dbus-proxy` or Flatpak, and system-wide overrides are
-out of scope.
+**Hostile input.** The app writes under `~/.var/app/org.mozilla.firefox/`, so what the command reads there is untrusted; the rules of the
+registration command apply (bounded and fuzzed parsers, no symlink followed into a write, profile lock, atomic writes, only Custodio's
+entries touched). System-wide overrides are out of scope.
 
 ## The registration command
 
 `custodio setup browsers enable` writes into the home of the user who runs it, and touches only that user's browser profiles (Firefox, its
-derivatives, the Firefox snap and the Flatpak Firefox), the snap directory `~/snap/firefox/common/` and the Flatpak's own directories. It
-refuses to run as root or under `sudo`, does not edit a profile a running browser holds (it tells you to close it), writes the module copy
-and each profile through a scratch copy and `rename(2)`, changes only entries that point to a Custodio module, and uses NSS's `modutil` to
-write the NSS database.
+derivatives, the Firefox snap and the Flatpak Firefox), the snap directory `~/snap/firefox/common/`, and for the Flatpak its `custodio/`
+directory, its user override and the record of what was added. It refuses to run as root or under `sudo`, does not edit a profile a
+running browser holds (it tells you to close it), writes the module copy and each profile through a scratch copy and `rename(2)`, changes
+only entries that point to a Custodio module, and uses NSS's `modutil` to write the NSS database.
 
 A copy left in `~/snap/firefox/common/` after the package is removed is inert: the socket is gone, so the browser sees no slot. Run
 `custodio setup browsers disable` before you uninstall. Do not load the module through the Firefox "Browse" button: it goes through the

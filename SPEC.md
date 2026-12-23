@@ -22,8 +22,8 @@ a person can do all of this by hand; M8 makes `custodio setup browsers` do it an
 M0–M7's threat model holds. M8 adds no operation on keys and no change to polkit actions or the never-cache rule.
 
 - **In scope (new):**
-  - **Every call from the Flatpak asks polkit about the process the bus pins**, which is the app's `xdg-dbus-proxy`. The
-    app-id stays a record in the journal and is never an authorization.
+  - **Every signature, import, deletion and replacement from the Flatpak asks polkit about the process the bus pins**, which is
+    the app's `xdg-dbus-proxy`. The app-id stays a record in the journal and is never an authorization.
   - **The command grants one permission, to `org.mozilla.firefox` and the invoking user only**: the key
     `com.rfirma.Custodio1=talk` in `[System Bus Policy]` of `~/.local/share/flatpak/overrides/org.mozilla.firefox`. It never
     touches a system-wide override, another app, another key of that file, or a value the person set for that key.
@@ -42,7 +42,8 @@ M0–M7's threat model holds. M8 adds no operation on keys and no change to polk
   and overrides an administrator sets system-wide.
 - **Not guaranteed (the documents say each one):**
   - **The Flatpak Firefox reaches every method of the service** (`ImportP12`, `ListKeys`, `DeleteKey`, `ReplaceCertificate`,
-    `Sign`), each behind its own polkit dialog. The snap socket offers only list and sign. A person decided to keep it so:
+    `Sign`), each behind its own polkit dialog except `ListKeys`, which asks nothing and leaves no journal entry. The snap
+    socket offers only list and sign. A person decided to keep it so, and confirmed it knowing that listing asks nothing (F227):
     narrowing it would need a decision based on the app-id, and any native program of the user already reaches every
     method. A compromised Firefox can ask to delete a key; the dialog says so, and the key is lost if the person approves.
   - **Neither the dialog nor the journal's pid names Firefox.** GNOME's dialog names no program (F225); the pid is

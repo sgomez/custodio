@@ -141,3 +141,11 @@ with an empty context.
 - Decisions: `disable` does not delete the NSS database `enable` created in a never-opened profile: the person may have used it since.
 - Not done / known issues: none.
 - Next session should: nothing for F226; acceptance 9 (section 32) is a person's.
+
+### 2026-12-23 — F227 — documents checked (with the person)
+- Done: the documents of acceptance 9 compared with the finding, the spec and the code; corrections in `docs/findings/F227.md`. The main one:
+  `ListKeys` asks polkit nothing and leaves no entry, and `SPEC.md` and four documents said it did. `SPEC.md` corrected at the person's request.
+- Decisions: the person keeps every method reachable from the Flatpak, knowing that listing asks nothing.
+- Not done / known issues: `just quick` is red on this host only: 8 of 1674 tests (Custodio is installed; `fish` is not). Not run in the dev
+  container. `SPEC.md` needs `just milestone approve spec`; the person's reading is pending.
+- Next session should: nothing for F227; the person marks it.

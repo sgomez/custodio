@@ -34,7 +34,7 @@ Sources read: flatpak main `7f83d9e`, mozilla-firefox/firefox `2161b67e`.
    it exists, else `$XDG_CONFIG_HOME/mozilla` (`toolkit/xre/nsXREDirProvider.cpp:1490-1510`), so both roots must be looked at.
    A fresh profile has no `pkcs11.txt` until Firefox first runs.
 7. **The sandbox reaches every method (verified, run).** `gdbus introspect` from `flatpak run --command=gdbus` lists
-   `ImportP12`, `ListKeys`, `DeleteKey`, `ReplaceCertificate` and `Sign`, each behind its polkit action. A person decided to
+   `ImportP12`, `ListKeys`, `DeleteKey`, `ReplaceCertificate` and `Sign`, each behind its polkit action except `ListKeys`, which has none. A person decided to
    keep it so (M8 spec, Threat model).
 8. **The CLI cannot undo the permission (verified, run).** `flatpak override --user --system-no-talk-name=X` writes
    `X=none` under `[System Bus Policy]` (an explicit deny, which also hides a system-wide grant); `--no-system-talk-name` does
