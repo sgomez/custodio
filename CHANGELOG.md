@@ -1,4 +1,4 @@
-## [unreleased]
+## [0.10.0] - 2026-12-23
 
 ### 🚀 Features
 
@@ -18,6 +18,11 @@
 - *(deps)* Move rsa to 0.10.0 and drop the marvin exception
 - *(F215)* Record group creation so remove gives back the original bytes
 - *(F220)* Doctor reports an unreadable flatpak profiles.ini as could not check
+- *(F223)* Add the deleted-check control and the transport cross-reference
+- *(F224)* Exempt the mutants resolve job from the install-sync checks
+- *(F224)* Wait for the reader and the scan socket in the fingerprint vm case
+- *(F225)* Decide by .parentlock whether the flatpak firefox is open
+- *(harness)* Format the versioned manifests in the release
 
 ### 📚 Documentation
 
@@ -47,6 +52,16 @@
 - *(F222)* Address evaluator notes in the contract
 - *(F223)* Add contract
 - *(F223)* Address evaluator notes in the contract
+- *(F223)* Threat model, audit, release notes 0.10.0, changelog and the M8 manual steps
+- *(F224)* Add contract
+- *(F224)* Revise contract after evaluator
+- *(F224)* Record the checkpoint results and tick the contract
+- *(F224)* Record the fingerprint flake fix and the vm reruns
+- *(F225)* Correct what the spec says about the polkit dialog
+- *(F225)* Record the fedora 44 run and propose the dialog work for m9
+- *(F226)* Record the bazzite run and correct the final checks
+- *(F227)* Correct what the documents say about listing keys
+- Close milestone M8
 
 ### 🎨 Styling
 
