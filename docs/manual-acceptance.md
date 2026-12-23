@@ -1407,8 +1407,9 @@ ok    Firefox (Flatpak)  efgh5678.default: registered
    Your profile names differ from `abcd1234.default-release` and `efgh5678.default`; the lines of your profiles are what you write in the
    form. A profile listed twice, once for each root of `~/.var/app/org.mozilla.firefox/`, is normal when both exist.
 5. Start Firefox again and open https://client.badssl.com/ (a person's). Approve the polkit dialog: the page must turn green. Several
-   dialogs for one page are normal: Firefox signs once per connection. Then open the page again and **deny one dialog**: the connection
-   must fail, and no page shows. Write what each dialog named (it names `xdg-dbus-proxy`, not Firefox).
+   dialogs for one page are normal: Firefox signs once per connection. Then close Firefox completely, open the page again and **deny
+   the first dialog**: no page shows, and the connection fails, after up to 30 s with a time-out error. Write what the dialog said (GNOME's
+   names no program).
 6. Run `custodio doctor` (a person's: it asks the system bus). The line of each Flatpak profile must say `ok`. Then read the journal entry
    of the signature, with the command below, and write in the form the `CUSTODIO_PID` and the `CUSTODIO_APP_ID` of the entry. The pid must
    be the one of the app's `xdg-dbus-proxy` (`pgrep -a xdg-dbus-proxy` lists the proxies; write what you used to tell which one is the
@@ -1526,7 +1527,7 @@ contradicted by another document, with the file and the line. Nothing is run her
 
 ```text
 Items to find: every method reachable from the Flatpak (five) with its own dialog, against list and sign on the snap socket;
-the dialog and the journal name xdg-dbus-proxy and the app-id org.mozilla.firefox is a record; the copy can be rewritten by the sandboxed
+the journal has the pid of xdg-dbus-proxy, GNOME's dialog names no program, and the app-id org.mozilla.firefox is a record; the copy can be rewritten by the sandboxed
 app; the route rests on Flatpak behaviour and its failure shows as the module listed with no token; one permission, one app, one user;
 disable restores what enable changed; the record lives outside the sandbox; the files under ~/.var/app/org.mozilla.firefox are hostile
 input; failure is closed; for a Flatpak call, the pid is the proxy's, CUSTODIO_APP_ID=org.mozilla.firefox,

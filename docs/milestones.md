@@ -148,6 +148,18 @@ such as Bazzite every browser is a Flatpak. Route proven by hand on Bazzite and 
 - The sandbox reaches every method of the service, each behind polkit; the documents say so.
 - Acceptance by hand on Bazzite and Fedora 44.
 
+## M9 — A dialog that says who asks (proposed)
+
+The dialog is a fixed text: not who asks, with which key, nor for what (seen in F225, GNOME). A person can
+approve a site or, in rFirma, a document they did not mean to. Nothing is decided; M0, M1 and M3 left it out.
+
+- Name the key in the sign, delete and replace dialogs: the service knows it.
+- Name the calling program, for Flatpak by its app-id, worded as a hint and not as proof.
+- The site or the document: the service gets only a hash, so the name would be the client's word. Decide
+  whether to show it, marked as such, or not at all.
+- To verify first: a message per request through polkit's details (`polkit.message`) for a caller that is
+  not root, how the GNOME, KDE and text agents show it, and that untrusted names cannot forge the text.
+
 ## Unassigned
 
 - **Firefox sees key changes without a restart:** the module's slot is fixed and it has no
@@ -162,8 +174,6 @@ such as Bazzite every browser is a Flatpak. Route proven by hand on Bazzite and 
   resumed session would ask once. `network.http.max-persistent-connections-per-server=1` reduces it, at
   the cost of every site. A short grace window, scoped to one client process and one key, would conflict
   with "never cache an authorization": a decision for the person, not a build session.
-- **Document details in the dialog:** what polkit can show safely, and whether it is worth it when
-  the hash cannot be proven.
 - **Snap and systemd-sysext** packages.
 - **More key types:** RSA 3072/4096, P-384.
 - **Composed RSA-PSS:** `CKM_SHA256_RSA_PKCS_PSS` and peers (`CKM_RSA_PKCS_PSS` is in M4), once a

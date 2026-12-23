@@ -95,11 +95,11 @@ entry with a caller, adds at most 1 s to it, and a failing lookup is `undetermin
 ### The Flathub Firefox
 
 For a call from the Flathub Firefox (`custodio setup browsers enable` registers its copy of the module) the entry names the proxy as the
-caller and Firefox only as a record. The journal fields and the dialog say:
+caller and Firefox only as a record. The journal fields say:
 
 | Field | Value for a call from `org.mozilla.firefox` |
 |---|---|
-| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process, so its dialog names `xdg-dbus-proxy` |
+| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process. GNOME's dialog names no program |
 | `CUSTODIO_UID` | the user's uid |
 | `CUSTODIO_APP_ID_STATE` | `read` |
 | `CUSTODIO_APP_ID` | `org.mozilla.firefox` |

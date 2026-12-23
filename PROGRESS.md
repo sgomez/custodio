@@ -124,3 +124,12 @@ with an empty context.
 - Rerun on the fixed tree: `e2e-vm full` passed (71 cases accounted for, 12 `snap-*` run, 0 unknown, snap step 103 s) and `e2e-vm lacking` passed (71 accounted for). Other suites passed on attempt 1 and the later change touches only `e2e/vm` fingerprint files and docs; `just quick` passed.
 - Not claimed: acceptance 7, 8, 9 (a person's). No `SPEC_DEVIATIONS.md`.
 - Next session should: nothing; the loop runs the verify.
+
+### 2026-12-23 — F225 — manual run (with the person, labvm fedora44)
+- Done: section 30 passes; the filled form is in `docs/findings/F225.md`. Found and fixed: `enable` and `disable` took every profile the
+  Flatpak Firefox had opened for in use, browser closed or not (`lock_state_sandboxed`, tests in `browser_files.rs` and
+  `register_flatpak_enable.rs`). The documents said the dialog names `xdg-dbus-proxy`; GNOME's names no program (corrected).
+- In the dev container: `just quick` passes; mutants of the diff, `browser_files.rs` included: 3 caught, 4 unviable, 0 missed.
+- Not done / known issues: SPEC.md's bullet on the dialog was corrected at the person's request; it needs `just milestone approve spec`. `just e2e` not
+  rerun after the fix; the `flatpak-*` cases have no stale `lock`.
+- Next session should: F226 on Bazzite, with a package that has this fix.

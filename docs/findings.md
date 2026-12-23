@@ -109,3 +109,4 @@ Rules:
 - [F200](findings/F200.md) — VM fingerprint group (Ubuntu 26.04, polkit 127, fprintd 1.94.5): pkexec fails under su so pkttyagent+pkcheck; text agent asks the password once; timeout reports `no-match`; journal key field `CUSTODIO_KEY_ID`.
 - [F201](findings/F201.md) — double prompt, switch + override on Ubuntu 26.04: matching finger prompts once, a wrong finger or no touch twice (B 20 s) or four times/40 s (Omarchy-style file); doctor warns on both fprintd lines.
 - [F224](findings/F224.md) — VM fingerprint flake: harness races (password flushed by the reader, scan before the socket accepts), fixed by retyping and retrying; no product cause.
+- [F225](findings/F225.md) — M8 acceptance 7 on Fedora 44: pass. A Flatpak Firefox leaves `lock` -> `IP:+2` on every exit and pid 2 is always alive on the host, so `.parentlock` decides there; GNOME's polkit dialog names no program.

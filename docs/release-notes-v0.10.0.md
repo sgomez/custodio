@@ -52,9 +52,9 @@ holds for the Flatpak Firefox, and after `enable` or `disable`.
 ## Known limits
 
 The limits are in the [threat model](threat-model.md#not-guaranteed). In short for this release: the Flatpak Firefox reaches every
-method of the service, not only listing and signing, each behind its own polkit dialog; the dialog and the journal name
-`xdg-dbus-proxy`, not Firefox, and the app-id `org.mozilla.firefox` is a record; the copy of the module in the app's directory can be
-rewritten by the sandboxed app; and the route rests on Flatpak behaviour that a later Flatpak or Flathub manifest may change, which
+method of the service, not only listing and signing, each behind its own polkit dialog; the journal has the pid of
+`xdg-dbus-proxy`, not Firefox's, GNOME's dialog names no program, and the app-id `org.mozilla.firefox` is a record; the copy
+of the module in the app's directory can be rewritten by the sandboxed app; and the route rests on Flatpak behaviour that a later Flatpak or Flathub manifest may change, which
 shows as the module listed in Firefox's security devices with no token. The limits of the previous releases stand.
 
 ## Upgrading

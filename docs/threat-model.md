@@ -125,8 +125,8 @@ Custodio does not defend against:
   `ReplaceCertificate`, `Sign`), each behind its own polkit dialog; the snap socket offers list and sign only. A compromised Firefox can
   ask to delete a key, and it is lost if you approve. Narrowing it would need a decision on the app-id, and any native program of yours
   already reaches every method.
-- **That the dialog or the journal names Firefox.** For the Flatpak they name `xdg-dbus-proxy`; `org.mozilla.firefox` is only the record
-  `CUSTODIO_APP_ID` ([docs/audit.md](audit.md#the-flathub-firefox)).
+- **That the dialog or the journal names Firefox.** GNOME's dialog names no program; the journal has the pid of `xdg-dbus-proxy`, and `org.mozilla.firefox` only
+  as the record `CUSTODIO_APP_ID` ([docs/audit.md](audit.md#the-flathub-firefox)).
 - **That the Flatpak's copy of the module is safe from the app.** The sandboxed app can rewrite `~/.var/app/org.mozilla.firefox/custodio/`, as the
   snap can its copy; it gets only what it already has, since it runs that code itself.
 - **That the route lasts.** It rests on Flatpak behaviour that a later Flatpak or Flathub manifest may change. If it breaks nothing is
@@ -176,7 +176,7 @@ as root, `custodio setup browsers enable` adds `com.rfirma.Custodio1=talk` under
 `~/.local/share/flatpak/overrides/org.mozilla.firefox`, places a copy of the module in `~/.var/app/org.mozilla.firefox/custodio/` and
 registers it in each profile of both profile roots.
 
-**Who the caller is.** The bus pins the proxy, so polkit is asked about its process, and the dialog and journal name `xdg-dbus-proxy`.
+**Who the caller is.** The bus pins the proxy, so polkit is asked about its process and the journal has its pid.
 The app-id comes from a cgroup scope name, goes to the journal as `CUSTODIO_APP_ID` and decides nothing.
 
 **What the command grants.** One permission, to one app, for you. It never touches a system-wide override, another app, another key,
