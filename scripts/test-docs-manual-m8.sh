@@ -9,11 +9,10 @@
 # after each block its effect is checked: the files written before the first change, the override key after `enable` and gone after `disable`,
 # the copy stale after the upgrade and renewed by the login, the package removed only after `disable`.
 # Then the page's own final-checks (its `bash` block) run on the fixture left by section 31: clean (exit 0, four `clean:` lines), clean with an
-# override that was there before, clean with files of its own in the app's directory, and dirty, one fixture per check (override changed,
-# security devices changed, a Custodio file under ~/.var/app/org.mozilla.firefox, an override file left where there was none, a record left):
+# override that was there before, with files of its own in the app's directory, with a new profile that has only the NSS module, and dirty, one fixture per check (override changed,
+# security devices changed, a new profile with another module, a Custodio file under ~/.var/app/org.mozilla.firefox, an override file left where there was none, a record left):
 # the check of that dirt (its position on the page) must say NOT CLEAN, the other three clean, and the exit status 1.
-# A person's, not run here: the real site client.badssl.com, the polkit dialogs and the denial, the certificate import (it needs the service), `doctor`,
-# the reboots, the real journal entry and its pid, a really newer package, and the reviews of section 32.
+# A person's, not run here: the list that this script prints at its end.
 # Negative controls: broken copies of the page and a broken login unit must fail (run in parallel).
 # Usage: scripts/test-docs-manual-m8.sh   (DOC overrides the page, UNIT the refresh unit; CHECK_ONLY=1 skips the controls)
 # shellcheck disable=SC2016,SC2034,SC1091
@@ -135,9 +134,9 @@ while IFS= read -r cmd; do
             if [ -f "$override" ]; then cmp -s override.before "$override" || { echo "override.before is not the override" >&2; exit 1; }
             else [ ! -s override.before ] || { echo "override.before has text, there is no override" >&2; exit 1; }; fi
             echo recorded >> "$log" ;;
-        "for d in "*)
+        "for f in "*)
             grep -q abcd1234 devices.before && grep -q efgh5678 devices.before && grep -q 'NSS Internal' devices.before || { echo "devices.before does not list the profiles' devices" >&2; exit 1; }
-            ! grep -q "$HOME" devices.before || { echo "devices.before holds the home directory" >&2; exit 1; }
+            ! grep -q "^$HOME" devices.before || { echo "devices.before names a profile by its full path" >&2; exit 1; }
             echo recorded-devices >> "$log" ;;
         "sudo dnf install ./custodio-"*.rpm) grep -qxF "dnf install ${cmd##* }" "$STUB_LOG" || { echo "no dnf install of the rpm" >&2; exit 1; }
             echo installed >> "$log" ;;
@@ -207,7 +206,7 @@ final_run() {
 
 # variant D MODE: a copy of the clean home and work directory of D (the state after the way back) with one thing changed; prints its directory.
 variant() {
-    local d=$1 mode=$2 v=$1/v-$2 app ov
+    local d=$1 mode=$2 v=$1/v-$2 app ov new
     mkdir -p "$v"
     cp -a "$d/home" "$d/work" "$v/"
     app=$v/home/.var/app/org.mozilla.firefox
@@ -218,6 +217,11 @@ variant() {
         ownfiles) mkdir -p "$app/data" "$v/home/src/custodio"; : > "$app/data/notes.txt"; : > "$v/home/src/custodio/x" ;;
         override) mkdir -p "$(dirname "$ov")"; printf '[Context]\nsockets=x11;\n' > "$v/work/override.before"; printf '[Context]\nsockets=wayland;\n' > "$ov" ;;
         devices) modutil -dbdir "sql:$app/.mozilla/firefox/abcd1234.default-release" -add Other -libfile "$MODULE" -force < /dev/null > /dev/null 2>&1 || echo "modutil -add failed" >&2 ;;
+        newprofile | newmodule)
+            new=$app/.mozilla/firefox/ijkl9012.new
+            mkdir -p "$new"
+            modutil -create -dbdir "sql:$new" -force < /dev/null > /dev/null 2>&1 || echo "modutil -create failed" >&2
+            [ "$mode" = newprofile ] || modutil -dbdir "sql:$new" -add Other -libfile "$MODULE" -force < /dev/null > /dev/null 2>&1 || echo "modutil -add failed" >&2 ;;
         appfile) mkdir -p "$app/data"; : > "$app/data/custodio.txt" ;;
         overridefile) mkdir -p "$(dirname "$ov")"; : > "$ov" ;;
         record) mkdir -p "$v/home/.local/state/custodio"; echo x > "$v/home/.local/state/custodio/flatpak-firefox" ;;
@@ -225,7 +229,7 @@ variant() {
     echo "$v"
 }
 # the position of the check that must say NOT CLEAN, in the order of the page; 0 is none
-declare -A WHICH=([clean]=0 [beforeoverride]=0 [ownfiles]=0 [override]=1 [devices]=2 [appfile]=3 [overridefile]=4 [record]=4)
+declare -A WHICH=([clean]=0 [beforeoverride]=0 [ownfiles]=0 [newprofile]=0 [override]=1 [devices]=2 [newmodule]=2 [appfile]=3 [overridefile]=4 [record]=4)
 judge() { # judge MODE OUTFILE RC
     local mode=$1 out=$2 rc=$3 want=${WHICH[$1]} n
     if [ "$want" = 0 ]; then
@@ -250,13 +254,13 @@ check_page() {
     pids+=($!)
     for i in 0 1; do wait "${pids[$i]}" || { rc=1; cat "$d/o3$i" >&2; }; done
     [ "$rc" = 0 ] || return 1
-    for mode in clean beforeoverride ownfiles; do
+    for mode in clean beforeoverride ownfiles newprofile; do
         v=$(variant "$d/r31" "$mode")
         final_run "$d/checks.sh" "$v/home" "$v/work" "$d/r31/bin" "$v/out" && r=0 || r=$?
         judge "$mode" "$v/out" "$r" || rc=1
     done
     if [ -n "$full" ]; then
-        for mode in override devices appfile overridefile record; do
+        for mode in override devices newmodule appfile overridefile record; do
             v=$(variant "$d/r31" "$mode")
             final_run "$d/checks.sh" "$v/home" "$v/work" "$d/r31/bin" "$v/out" && r=0 || r=$?
             judge "$mode" "$v/out" "$r" || rc=1

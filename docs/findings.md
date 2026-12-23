@@ -110,3 +110,4 @@ Rules:
 - [F201](findings/F201.md) — double prompt, switch + override on Ubuntu 26.04: matching finger prompts once, a wrong finger or no touch twice (B 20 s) or four times/40 s (Omarchy-style file); doctor warns on both fprintd lines.
 - [F224](findings/F224.md) — VM fingerprint flake: harness races (password flushed by the reader, scan before the socket accepts), fixed by retyping and retrying; no product cause.
 - [F225](findings/F225.md) — M8 acceptance 7 on Fedora 44: pass. A Flatpak Firefox leaves `lock` -> `IP:+2` on every exit and pid 2 is always alive on the host, so `.parentlock` decides there; GNOME's polkit dialog names no program.
+- [F226](findings/F226.md) — M8 acceptance 8 on Bazzite: pass. `enable` leaves an empty NSS database in a profile never opened; `modutil` comes and goes with the package, so the final checks compare `pkcs11.txt`.

@@ -133,3 +133,11 @@ with an empty context.
 - Not done / known issues: SPEC.md's bullet on the dialog was corrected at the person's request; it needs `just milestone approve spec`. `just e2e` not
   rerun after the fix; the `flatpak-*` cases have no stale `lock`.
 - Next session should: F226 on Bazzite, with a package that has this fix.
+
+### 2026-12-23 — F226 — manual run (with the person, labvm bazzite)
+- Done: section 31 passes; the filled form is in `docs/findings/F226.md`. The final checks and step 1 of sections 30 and 31 compare `pkcs11.txt`
+  instead of `modutil -list` (Bazzite has no `modutil` without the package); `test-docs-manual-m8.sh` has two more variants (a new profile with
+  only the NSS module, and with another one). `docs/install.md` and section 31 explain `Transaction in progress` and the empty NSS database.
+- Decisions: `disable` does not delete the NSS database `enable` created in a never-opened profile: the person may have used it since.
+- Not done / known issues: none.
+- Next session should: nothing for F226; acceptance 9 (section 32) is a person's.

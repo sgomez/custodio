@@ -1381,7 +1381,7 @@ $ flatpak override --user --show org.mozilla.firefox > override.before
 ```
 
 ```console
-$ for d in $(find ~/.var/app/org.mozilla.firefox -name pkcs11.txt -printf '%h\n' | sort); do echo "${d#$HOME/}"; modutil -dbdir "sql:$d" -list < /dev/null; done > devices.before
+$ for f in $(find ~/.var/app/org.mozilla.firefox -name pkcs11.txt | sort); do echo "${f#$HOME/}"; cat "$f"; done > devices.before
 ```
 
 2. Install the package ([docs/install.md](install.md), Fedora):
@@ -1436,11 +1436,10 @@ $ flatpak override --user --show org.mozilla.firefox > override.before
 ```
 
 ```console
-$ for d in $(find ~/.var/app/org.mozilla.firefox -name pkcs11.txt -printf '%h\n' | sort); do echo "${d#$HOME/}"; modutil -dbdir "sql:$d" -list < /dev/null; done > devices.before
+$ for f in $(find ~/.var/app/org.mozilla.firefox -name pkcs11.txt | sort); do echo "${f#$HOME/}"; cat "$f"; done > devices.before
 ```
 
-   `modutil` is in the package `nss-tools`. If your system has none, write that in the form, and write down the security devices Firefox
-   shows in Settings > Privacy & Security > Security Devices instead; the final check of step 8 then needs your own comparison.
+   `pkcs11.txt` is the list of security devices of a profile. A profile Firefox never opened has none.
 2. Layer the package and reboot (a person's reboot):
 
 ```console
@@ -1461,7 +1460,8 @@ ok    Firefox (Flatpak)  efgh5678.default: registered
 
 4. Start Firefox and sign in at https://client.badssl.com/ with polkit asking (a person's), as in step 5 of section 30.
 5. Upgrade the layered package to a newer build (a person needs a newer `.rpm`, for example `custodio-0.10.0-2.x86_64.rpm`) and reboot.
-   The copy of the module in the app is renewed at login, with no command of yours:
+   The copy of the module in the app is renewed at login, with no command of yours. If `rpm-ostree` says `Transaction in progress`,
+   Bazzite is updating itself: wait, repeat the command, and reboot only when it has worked (the same in steps 2 and 7):
 
 ```console
 $ sudo rpm-ostree uninstall custodio --install ./custodio-0.10.0-2.x86_64.rpm
@@ -1469,7 +1469,7 @@ $ sudo systemctl reboot
 ```
 
 6. After the reboot and the login, `cmp /usr/lib/custodio/libcustodio_pkcs11.so ~/.var/app/org.mozilla.firefox/custodio/libcustodio_pkcs11.so`
-   must print nothing (a person's). Start Firefox and sign in again at https://client.badssl.com/ with polkit asking: signing still
+   must print nothing (a person's). It proves the renewal only if the module of the newer build is a different file. Start Firefox and sign in again at https://client.badssl.com/ with polkit asking: signing still
    works. Write the two results in the form.
 7. The way back, with the browsers closed: undo the registration **before** you remove the package, then remove it and reboot:
 
@@ -1488,7 +1488,8 @@ $ sudo systemctl reboot
 ```
 
 8. The final checks. The app's override and security devices are as they were, no Custodio file is left under
-   `~/.var/app/org.mozilla.firefox/`, and no override file or record is left. Save this as `final-checks.sh`, run it with
+   `~/.var/app/org.mozilla.firefox/`, and no override file or record is left. A profile Firefox never opened keeps the empty NSS database
+   that `enable` created in it, and counts as clean while it lists only the module of NSS itself. Save this as `final-checks.sh`, run it with
    `bash final-checks.sh` in the directory with `override.before` and `devices.before`: each line says `clean` or `NOT CLEAN`, and the
    exit status is 0 only when all are clean. Write the output in the form.
 
@@ -1502,8 +1503,12 @@ check() { # check NAME COMMAND...: clean when the command succeeds
     if "$@"; then echo "clean: $name"; else echo "NOT CLEAN: $name"; rc=1; fi
 }
 devices() {
-    local d
-    for d in $(find "$APP" -name pkcs11.txt -printf '%h\n' | sort); do echo "${d#$HOME/}"; modutil -dbdir "sql:$d" -list < /dev/null; done
+    local f
+    for f in $(find "$APP" -name pkcs11.txt | sort); do
+        # A list that was not there before is fine with only the internal module of NSS (an empty library).
+        if ! grep -qxF "${f#$HOME/}" devices.before && [ "$(grep '^library=' "$f")" = "library=" ]; then continue; fi
+        echo "${f#$HOME/}"; cat "$f"
+    done
 }
 override_as_before() { flatpak override --user --show org.mozilla.firefox | cmp -s - override.before; }
 devices_as_before() { devices | cmp -s - devices.before; }

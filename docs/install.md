@@ -122,7 +122,8 @@ ok    Firefox (Flatpak)  override ~/.local/share/flatpak/overrides/org.mozilla.f
       Restart the Flatpak Firefox to see the change.
 ```
 
-Then remove the package and reboot:
+A profile Firefox never opened keeps the empty NSS database that `enable` created in it. Then remove the package and reboot (if
+`rpm-ostree` says `Transaction in progress`, Bazzite is updating itself: wait and repeat the command before you reboot):
 
 ```console for=flatpak
 $ sudo rpm-ostree uninstall custodio
