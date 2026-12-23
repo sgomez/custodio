@@ -25,7 +25,12 @@ if [ "$(pr_state)" != MERGED ]; then
   # The binaries and packages carry the tag's version: Cargo.toml and every Cargo.lock follow it.
   changed=$(scripts/set-version.sh . "$version") || die "scripts/set-version.sh failed for $version."
   versioned=()
-  [ -z "$changed" ] || mapfile -t versioned <<< "$changed"
+  if [ -n "$changed" ]; then
+    mapfile -t versioned <<< "$changed"
+    # A longer version can push a line past taplo's column width, and the pre-commit hook rejects it.
+    printf '%s\n' "${versioned[@]}" | grep '\.toml$' | xargs -r taplo fmt 2>/dev/null \
+      || die "taplo fmt failed on the versioned files."
+  fi
   if tracked_changes; then commit "chore(release): prepare for $version" CHANGELOG.md "${versioned[@]}"; fi
 
   sha=$(git rev-parse HEAD)
