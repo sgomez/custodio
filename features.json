@@ -142,7 +142,7 @@
         "F224"
       ],
       "manual": true,
-      "passes": false
+      "passes": true
     }
   ]
 }
