@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::OFlags;
 
-use crate::browser_files::{FileError, LockState, MAX_FILE_LEN, lock_state, parse_profiles_ini};
+use crate::browser_files::{
+    FileError, LockState, MAX_FILE_LEN, lock_state_sandboxed, parse_profiles_ini,
+};
 use crate::cert_text::escape;
 use crate::flatpak_detect::{SYSTEM_ROOT, firefox_installed};
 use crate::flatpak_override::{self as ov, AddOutcome, Record};
@@ -375,7 +377,7 @@ pub(crate) fn profiles(app: &Path, local: Ipv4Addr) -> (Vec<Profile>, Vec<Line>)
                 ));
                 continue;
             }
-            let lock = lock_state(&path, local);
+            let lock = lock_state_sandboxed(&path, local);
             found.push(Profile {
                 browser: FLATPAK_NAME,
                 snap: false,

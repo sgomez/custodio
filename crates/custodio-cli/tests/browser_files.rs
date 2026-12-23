@@ -9,8 +9,8 @@ use std::process::{Child, Command, Stdio};
 
 use custodio_cli::browser_files::{
     HeldReason, LockState, MAX_FILE_LEN, ModuleEntry, fuzz_nss_modules, fuzz_profile_index,
-    lock_state, parse_installs_ini, parse_pkcs11_txt, parse_profiles_ini, pid_is_dead,
-    read_pkcs11_txt,
+    lock_state, lock_state_sandboxed, parse_installs_ini, parse_pkcs11_txt, parse_profiles_ini,
+    pid_is_dead, read_pkcs11_txt,
 };
 use rustix::io::Errno;
 
@@ -356,6 +356,36 @@ fn lock_state_follows_the_rule() {
         lock_state(p.path(), LOCAL),
         LockState::Held(HeldReason::ParentLock)
     );
+}
+
+#[test]
+fn a_sandboxed_lock_ignores_only_the_pid_and_only_with_a_parent_lock() {
+    let own = std::process::id().cast_signed();
+    for (target, parent_lock, want) in [
+        (format!("{LOCAL}:+{own}"), true, LockState::Free),
+        (
+            format!("{LOCAL}:+{own}"),
+            false,
+            LockState::Held(HeldReason::LiveProcess(own)),
+        ),
+        (
+            "10.99.99.99:+2".into(),
+            true,
+            LockState::Held(HeldReason::ForeignHost("10.99.99.99".into())),
+        ),
+        (
+            "garbage".into(),
+            true,
+            LockState::Held(HeldReason::UnparseableLock),
+        ),
+    ] {
+        let p = profile();
+        symlink(&target, p.path().join("lock")).unwrap();
+        if parent_lock {
+            fs::write(p.path().join(".parentlock"), "").unwrap();
+        }
+        assert_eq!(lock_state_sandboxed(p.path(), LOCAL), want, "{target}");
+    }
 }
 
 #[test]

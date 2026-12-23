@@ -7,9 +7,10 @@ mod lines;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use custodio_cli::flatpak_override::{KEY, parse};
 use custodio_cli::flatpak_record::{self, Record};
@@ -488,6 +489,43 @@ fn a_profile_held_by_a_running_firefox_is_not_edited_and_the_other_is() {
     assert_eq!(fs::read(held.join("pkcs11.txt")).unwrap(), before);
     assert_eq!(listed(&free, &x.copy()), 1);
     assert!(out.contains("close the browser"), "{out}");
+}
+
+/// The sandbox's pid 2 is `kthreadd` on the host: this test's own live pid stands for it.
+#[test]
+fn the_lock_link_a_closed_flatpak_firefox_leaves_does_not_hold_the_profile() {
+    let x = fx();
+    x.install_user();
+    let p = x.profile(ROOT_A, "a.default");
+    symlink(
+        format!("{}:+{}", fixture::LOCAL, std::process::id()),
+        p.join("lock"),
+    )
+    .unwrap();
+    let mut firefox = Command::new("python3")
+        .args(["-I", "-c"])
+        .arg("import fcntl,sys\nf=open(sys.argv[1],'w')\nfcntl.lockf(f,fcntl.LOCK_EX)\nprint('held',flush=True)\nsys.stdin.read()")
+        .arg(p.join(".parentlock"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut seen = [0u8; 5];
+    firefox
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut seen)
+        .unwrap();
+    let (r, out) = x.run();
+    assert!(matches!(r, Err(RegisterError::Skipped { count: 1, .. })));
+    assert!(out.contains("another process holds .parentlock"), "{out}");
+    assert_eq!(listed(&p, &x.copy()), 0);
+
+    drop(firefox.stdin.take());
+    firefox.wait().unwrap();
+    x.ok();
+    assert_eq!(listed(&p, &x.copy()), 1);
 }
 
 #[test]
