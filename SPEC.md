@@ -45,7 +45,8 @@ M0–M7's threat model holds. M8 adds no operation on keys and no change to polk
     `Sign`), each behind its own polkit dialog. The snap socket offers only list and sign. A person decided to keep it so:
     narrowing it would need a decision based on the app-id, and any native program of the user already reaches every
     method. A compromised Firefox can ask to delete a key; the dialog says so, and the key is lost if the person approves.
-  - **The dialog and the journal name `xdg-dbus-proxy`**, not Firefox; the journal's app-id says `org.mozilla.firefox`.
+  - **Neither the dialog nor the journal's pid names Firefox.** GNOME's dialog names no program (F225); the pid is
+    `xdg-dbus-proxy`'s, and the journal's app-id says `org.mozilla.firefox`.
   - **The module copy can be rewritten by the sandboxed app**, as the snap's can. A compromised Firefox that rewrites it gets
     only what it already has, because it runs that code in its own process.
   - **The route rests on Flatpak behaviour** that a later Flatpak or Flathub manifest may change. The documents name it and
