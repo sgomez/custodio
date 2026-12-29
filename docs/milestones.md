@@ -148,17 +148,16 @@ such as Bazzite every browser is a Flatpak. Route proven by hand on Bazzite and 
 - The sandbox reaches every method of the service, each behind polkit; the documents say so.
 - Acceptance by hand on Bazzite and Fedora 44.
 
-## M9 — A dialog that says who asks (proposed)
+## M9 — A dialog that says who asks, and signing in batches
 
-The dialog is a fixed text: not who asks, with which key, nor for what (seen in F225, GNOME). A person can
-approve a site or, in rFirma, a document they did not mean to. Nothing is decided; M0, M1 and M3 left it out.
+The dialog is a fixed text: not who asks, with which key, nor for what (seen in F225, GNOME). And a client that signs
+several documents shows one dialog for each. Scope in `IDEA.md` until the spec is approved.
 
-- Name the key in the sign, delete and replace dialogs: the service knows it.
-- Name the calling program, for Flatpak by its app-id, worded as a hint and not as proof.
-- The site or the document: the service gets only a hash, so the name would be the client's word. Decide
-  whether to show it, marked as such, or not at all.
+- The dialog names the calling program, as a hint and not as proof, and the key.
+- `SignBatch` (issue #71): a closed list of hashes with one approval; the dialog says how many.
+- An optional title from the client in a batch, shown as the client's word.
 - To verify first: a message per request through polkit's details (`polkit.message`) for a caller that is
-  not root, how the GNOME, KDE and text agents show it, and that untrusted names cannot forge the text.
+  not root, how the GNOME, KDE and text agents show it, and that untrusted text cannot forge it.
 
 ## Unassigned
 
@@ -170,8 +169,9 @@ approve a site or, in rFirma, a document they did not mean to. Nothing is decide
   in `/run/snap.<snap>/` (inferred, `docs/reports/firefox-snap.md`); M6 ships only Firefox.
 - **Several dialogs per page in TLS client authentication:** correct by design, but tiring on real
   sites. Each new TLS connection signs once; over HTTP/1.1 Firefox opens several in parallel (page,
-  favicon, assets), so client.badssl.com asked for the finger several times in F211, where HTTP/2 or a
-  resumed session would ask once. `network.http.max-persistent-connections-per-server=1` reduces it, at
+  favicon, assets), so client.badssl.com asked for the finger several times in F211, where HTTP/2 would
+  ask once. Firefox 162 signs as often with a key of its own store, silently: three full handshakes per load of
+  client.badssl.com, none resumed though the server allows it (measured 2026-12-29). `network.http.max-persistent-connections-per-server=1` reduces it, at
   the cost of every site. A short grace window, scoped to one client process and one key, would conflict
   with "never cache an authorization": a decision for the person, not a build session.
 - **Snap and systemd-sysext** packages.
