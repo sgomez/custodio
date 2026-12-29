@@ -135,11 +135,11 @@ only the documentation. Scope and acceptance in `docs/milestones/M7/SPEC.md`; re
 - The import error split, the storage classifier fix, and decrypted keys kept out of swap and core
   dumps.
 
-## M8 — Firefox Flatpak
+## M8 — Firefox Flatpak (done)
 
 The Flathub Firefox does not see the host's module (seen on Fedora in F54), and on atomic systems
 such as Bazzite every browser is a Flatpak. Route proven by hand on Bazzite and Fedora 44 in
-`docs/findings/M08-flatpak-route.md`; scope and acceptance in `docs/milestones/M8/SPEC.md`.
+`docs/findings/M08-flatpak-route.md`; scope and acceptance in `docs/milestones/M8/SPEC.md`; released as v0.10.0.
 
 - `custodio setup browsers enable` copies the module into `~/.var/app/org.mozilla.firefox/`,
   registers it in the app's profiles and adds the per-user override
