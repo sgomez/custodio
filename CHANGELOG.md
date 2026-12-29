@@ -24,6 +24,7 @@
 - *(F225)* Decide by .parentlock whether the flatpak firefox is open
 - *(harness)* Format the versioned manifests in the release
 - *(deps)* Bump zbus to 6.9.0 (RUSTSEC-2026-0724)
+- *(custodiod)* Read the app-id under systemd 263
 
 ### 📚 Documentation
 
