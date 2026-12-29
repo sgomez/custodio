@@ -82,8 +82,9 @@ polkit is asked about, and it is not used to allow or deny. The lookup runs once
 entry with a caller, adds at most 1 s to it, and a failing lookup is `undetermined`, never an error.
 
 - **The source is the caller's cgroup scope.** The process the bus pinned for the caller is looked for in the
-  scopes of the caller's `app.slice` (`app-flatpak-<app-id>-<n>.scope`, which flatpak creates), and the name of
-  the scope that lists it gives the app-id. `/.flatpak-info` is not used.
+  scopes of the caller's `app.slice` (`app-flatpak-<app-id>-<n>.scope`, which flatpak creates), and of the
+  `app-<app-id>.slice` in it where systemd 263 and later put them, and the name of the scope that lists it gives
+  the app-id. `/.flatpak-info` is not used.
 - **The app-id is not authenticated.** A process outside flatpak that can create a scope of that name in the
   user's `app.slice` can make its entries say any valid app-id. The field is a record to search by, not an
   authorization and not proof of who called. `none` is a best-effort finding: it does not prove that the

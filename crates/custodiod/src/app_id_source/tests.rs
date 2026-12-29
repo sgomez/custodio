@@ -118,6 +118,50 @@ fn escaped_app_id_is_read() -> TestResult {
 }
 
 #[test]
+fn scope_in_the_slice_of_its_app_is_read() -> TestResult {
+    let tree = Tree::new()?;
+    tree.scope(
+        "app-org.other.One.slice/app-flatpak-org.other.One-7.scope",
+        "1\n",
+    )?;
+    tree.scope(&format!("app-org.example.App.slice/{FLATPAK}"), "4242\n")?;
+    assert_eq!(lookup_of(&reader(&tree), UID)?, read("org.example.App")?);
+    Ok(())
+}
+
+#[test]
+fn only_app_slices_are_entered_and_one_level() -> TestResult {
+    for parent in ["other.slice", "app-x.scope", "app-a.slice/app-b.slice"] {
+        let tree = Tree::new()?;
+        tree.scope(&format!("{parent}/{FLATPAK}"), "4242\n")?;
+        assert_eq!(
+            lookup_of(&reader(&tree), UID)?,
+            AppIdOutcome::None,
+            "{parent}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_children_of_every_level_count_for_the_cap() -> TestResult {
+    // The slice itself is one child.
+    for (others, expected) in [
+        (MAX_CHILDREN - 1, AppIdOutcome::None),
+        (MAX_CHILDREN, AppIdOutcome::Undetermined),
+    ] {
+        let tree = Tree::new()?;
+        let nested = tree.slice(UID).join("app-a.slice");
+        fs::create_dir(&nested)?;
+        for n in 0..others {
+            fs::create_dir(nested.join(n.to_string()))?;
+        }
+        assert_eq!(lookup_of(&reader(&tree), UID)?, expected, "{others}");
+    }
+    Ok(())
+}
+
+#[test]
 fn lookup_through_the_trait_object() -> TestResult {
     // The same generic call works for the fake and the real reader.
     fn ask(source: &impl AppIdSource) -> std::io::Result<AppIdOutcome> {
