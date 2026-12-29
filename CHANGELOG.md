@@ -23,6 +23,7 @@
 - *(F224)* Wait for the reader and the scan socket in the fingerprint vm case
 - *(F225)* Decide by .parentlock whether the flatpak firefox is open
 - *(harness)* Format the versioned manifests in the release
+- *(deps)* Bump zbus to 6.9.0 (RUSTSEC-2026-0724)
 
 ### 📚 Documentation
 
