@@ -1360,3 +1360,210 @@ Every place the documents were not enough (file, step, what you needed and did n
 ________
 
 Report the filled form to the milestone approver as in section 9. Do not paste key files, passwords or the `.p12`.
+
+## 30. M8 acceptance 7: Fedora 44, the Flathub Firefox
+
+On Fedora 44 with the Flathub Firefox (`flatpak install flathub org.mozilla.firefox`, run it once so that it has a profile) and **no
+Custodio installed**, a person uses only the documents ([docs/install.md](install.md), [docs/doctor.md](doctor.md) and
+[docs/audit.md](audit.md)) and does the steps below, writing in the form of section 33 the line that shows each result. Nothing here
+is run by the build loop on a real system. `scripts/test-docs-manual-m8.sh` runs every `console` block of sections 30 and 31 as written on
+a fixture system (the real `custodio-cli` and `modutil` on a user Flatpak installation, stand-ins for `sudo`, `dnf`, `rpm-ostree`,
+`systemctl` and `flatpak`), so the output under a command is what a correct system prints. These are a person's and the script does not
+run them: the certificate you import, the polkit dialogs and the denial of one, Firefox and the site client.badssl.com, the reboot, and
+the journal. Where a line below differs from your screen, write the difference in the form: it is a place where the documents were
+not enough. Home directory names are `/home/ana`: yours is your own.
+
+1. Write down what the system has before Custodio, in the directory you will stay in (section 31 uses the same two files for its final
+   checks). The override is empty when the app has none:
+
+```console
+$ flatpak override --user --show org.mozilla.firefox > override.before
+```
+
+```console
+$ for f in $(find ~/.var/app/org.mozilla.firefox -name pkcs11.txt | sort); do echo "${f#$HOME/}"; cat "$f"; done > devices.before
+```
+
+2. Install the package ([docs/install.md](install.md), Fedora):
+
+```console
+$ sudo dnf install ./custodio-0.10.0-1.x86_64.rpm
+```
+
+3. Import a certificate (a person's): `custodio import --id ana ana.p12`, approving the polkit dialog. With no certificate of your own, the
+   public one of badssl.com (https://badssl.com/certs/badssl.com-client.p12, password `badssl.com`) signs you in at
+   https://client.badssl.com/. Write the first line it prints in the form.
+4. Close Firefox completely and register Custodio in it, as yourself:
+
+```console
+$ custodio setup browsers enable
+ok    Firefox (Flatpak)  override ~/.local/share/flatpak/overrides/org.mozilla.firefox: allowed Custodio (com.rfirma.Custodio1=talk)
+ok    Firefox (Flatpak)  module copy: placed
+ok    Firefox (Flatpak)  abcd1234.default-release: registered
+ok    Firefox (Flatpak)  efgh5678.default: registered
+      Restart the Flatpak Firefox to see the change.
+```
+
+   Your profile names differ from `abcd1234.default-release` and `efgh5678.default`; the lines of your profiles are what you write in the
+   form. A profile listed twice, once for each root of `~/.var/app/org.mozilla.firefox/`, is normal when both exist.
+5. Start Firefox again and open https://client.badssl.com/ (a person's). Approve the polkit dialog: the page must turn green. Several
+   dialogs for one page are normal: Firefox signs once per connection. Then close Firefox completely, open the page again and **deny
+   the first dialog**: no page shows, and the connection fails, after up to 30 s with a time-out error. Write what the dialog said (GNOME's
+   names no program).
+6. Run `custodio doctor` (a person's: it asks the system bus). The line of each Flatpak profile must say `ok`. Then read the journal entry
+   of the signature, with the command below, and write in the form the `CUSTODIO_PID` and the `CUSTODIO_APP_ID` of the entry. The pid must
+   be the one of the app's `xdg-dbus-proxy` (`pgrep -a xdg-dbus-proxy` lists the proxies; write what you used to tell which one is the
+   app's), the app-id must be `org.mozilla.firefox`, and `CUSTODIO_APP_ID_STATE` must be `read` and `CUSTODIO_TRANSPORT` `bus`
+   ([docs/audit.md](audit.md#the-flathub-firefox)):
+
+```text
+journalctl -o verbose --since "10 min ago" _SYSTEMD_UNIT=custodio.service CUSTODIO_OPERATION=sign CUSTODIO_APP_ID=org.mozilla.firefox
+```
+
+## 31. M8 acceptance 8: Bazzite, the Flathub Firefox, from the package to the way back
+
+On Bazzite with the Flathub Firefox (it ships with the image) and **no Custodio installed**, a person uses only
+[docs/install.md](install.md) (the section "Bazzite with the Flathub Firefox"), [docs/doctor.md](doctor.md) and this page, and does the
+steps below, writing in the form of section 33 the line that shows each result. What the script runs and what is a person's is as in section 30.
+Two more are a person's here: the reboots and the upgrade of a package that is really newer. The script stands in for the login after the
+upgrade by running the command of the shipped unit `custodio-refresh.service`.
+
+1. Before anything, in the directory you will stay in, write down the app's override and its security devices (the same two files as
+   step 1 of section 30; skip them if you already did on this machine and nothing changed):
+
+```console
+$ flatpak override --user --show org.mozilla.firefox > override.before
+```
+
+```console
+$ for f in $(find ~/.var/app/org.mozilla.firefox -name pkcs11.txt | sort); do echo "${f#$HOME/}"; cat "$f"; done > devices.before
+```
+
+   `pkcs11.txt` is the list of security devices of a profile. A profile Firefox never opened has none.
+2. Layer the package and reboot (a person's reboot):
+
+```console
+$ sudo rpm-ostree install ./custodio-0.10.0-1.x86_64.rpm
+$ sudo systemctl reboot
+```
+
+3. After the reboot, import a certificate as in step 3 of section 30 (a person's), close Firefox and register it:
+
+```console
+$ custodio setup browsers enable
+ok    Firefox (Flatpak)  override ~/.local/share/flatpak/overrides/org.mozilla.firefox: allowed Custodio (com.rfirma.Custodio1=talk)
+ok    Firefox (Flatpak)  module copy: placed
+ok    Firefox (Flatpak)  abcd1234.default-release: registered
+ok    Firefox (Flatpak)  efgh5678.default: registered
+      Restart the Flatpak Firefox to see the change.
+```
+
+4. Start Firefox and sign in at https://client.badssl.com/ with polkit asking (a person's), as in step 5 of section 30.
+5. Upgrade the layered package to a newer build (a person needs a newer `.rpm`, for example `custodio-0.10.0-2.x86_64.rpm`) and reboot.
+   The copy of the module in the app is renewed at login, with no command of yours. If `rpm-ostree` says `Transaction in progress`,
+   Bazzite is updating itself: wait, repeat the command, and reboot only when it has worked (the same in steps 2 and 7):
+
+```console
+$ sudo rpm-ostree uninstall custodio --install ./custodio-0.10.0-2.x86_64.rpm
+$ sudo systemctl reboot
+```
+
+6. After the reboot and the login, `cmp /usr/lib/custodio/libcustodio_pkcs11.so ~/.var/app/org.mozilla.firefox/custodio/libcustodio_pkcs11.so`
+   must print nothing (a person's). It proves the renewal only if the module of the newer build is a different file. Start Firefox and sign in again at https://client.badssl.com/ with polkit asking: signing still
+   works. Write the two results in the form.
+7. The way back, with the browsers closed: undo the registration **before** you remove the package, then remove it and reboot:
+
+```console
+$ custodio setup browsers disable
+ok    Firefox (Flatpak)  abcd1234.default-release: removed
+ok    Firefox (Flatpak)  efgh5678.default: removed
+ok    Firefox (Flatpak)  module copy: removed
+ok    Firefox (Flatpak)  override ~/.local/share/flatpak/overrides/org.mozilla.firefox: removed com.rfirma.Custodio1 for Custodio
+      Restart the Flatpak Firefox to see the change.
+```
+
+```console
+$ sudo rpm-ostree uninstall custodio
+$ sudo systemctl reboot
+```
+
+8. The final checks. The app's override and security devices are as they were, no Custodio file is left under
+   `~/.var/app/org.mozilla.firefox/`, and no override file or record is left. A profile Firefox never opened keeps the empty NSS database
+   that `enable` created in it, and counts as clean while it lists only the module of NSS itself. Save this as `final-checks.sh`, run it with
+   `bash final-checks.sh` in the directory with `override.before` and `devices.before`: each line says `clean` or `NOT CLEAN`, and the
+   exit status is 0 only when all are clean. Write the output in the form.
+
+```bash
+APP=$HOME/.var/app/org.mozilla.firefox
+OVERRIDE=$HOME/.local/share/flatpak/overrides/org.mozilla.firefox
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/custodio
+rc=0
+check() { # check NAME COMMAND...: clean when the command succeeds
+    local name=$1; shift
+    if "$@"; then echo "clean: $name"; else echo "NOT CLEAN: $name"; rc=1; fi
+}
+devices() {
+    local f
+    for f in $(find "$APP" -name pkcs11.txt | sort); do
+        # A list that was not there before is fine with only the internal module of NSS (an empty library).
+        if ! grep -qxF "${f#$HOME/}" devices.before && [ "$(grep '^library=' "$f")" = "library=" ]; then continue; fi
+        echo "${f#$HOME/}"; cat "$f"
+    done
+}
+override_as_before() { flatpak override --user --show org.mozilla.firefox | cmp -s - override.before; }
+devices_as_before() { devices | cmp -s - devices.before; }
+no_file_in_app() { [ -z "$(find "$APP" -iname '*custodio*' 2> /dev/null)" ]; }
+# An override that was empty before has no file now, and the state directory holds no record.
+nothing_left() {
+    { [ -s override.before ] || [ ! -e "$OVERRIDE" ]; } && [ -z "$(find "$STATE" -type f 2> /dev/null)" ]
+}
+check "the override of the app is as before" override_as_before
+check "the security devices are as before" devices_as_before
+check "no Custodio file under ~/.var/app/org.mozilla.firefox" no_file_in_app
+check "no override file and no record left" nothing_left
+exit "$rc"
+```
+
+## 32. M8 acceptance 9: the documents against the finding and the spec
+
+A person reads [docs/threat-model.md](threat-model.md) and [docs/audit.md](audit.md) against `docs/findings/M08-flatpak-route.md` and the
+"Not guaranteed" list of the M8 specification, and writes in the form of section 33 each place where an item is missing, wrong or
+contradicted by another document, with the file and the line. Nothing is run here.
+
+```text
+Items to find: every method reachable from the Flatpak (five), each with its own dialog except `ListKeys`, against list and sign on the snap socket;
+the journal has the pid of xdg-dbus-proxy, GNOME's dialog names no program, and the app-id org.mozilla.firefox is a record; the copy can be rewritten by the sandboxed
+app; the route rests on Flatpak behaviour and its failure shows as the module listed with no token; one permission, one app, one user;
+disable restores what enable changed; the record lives outside the sandbox; the files under ~/.var/app/org.mozilla.firefox are hostile
+input; failure is closed; for a Flatpak call, the pid is the proxy's, CUSTODIO_APP_ID=org.mozilla.firefox,
+CUSTODIO_APP_ID_STATE=read, CUSTODIO_TRANSPORT=bus; no sentence says a Flatpak Firefox is unsupported or sees no slot.
+```
+
+## 33. M8 result form
+
+One copy per machine (Fedora 44 for section 30, Bazzite for section 31). Fedora release or Bazzite image (`cat /etc/os-release`,
+`rpm-ostree status` on Bazzite) ________ Flatpak (`flatpak --version`) ________ Firefox (`flatpak info org.mozilla.firefox`, version and
+commit) ________ Custodio package version before and, on Bazzite, after the upgrade ________ polkit (`pkaction --version`) ________
+
+| Step | Pass / fail | The line on the screen that shows it |
+|---|---|---|
+| 30.1 / 31.1 override and security devices written down | | |
+| 30.2 install | | |
+| 30.3 import | | |
+| 30.4 setup browsers enable | | |
+| 30.5 sign in with the dialog; one dialog denied and the connection fails | | |
+| 30.6 doctor says `ok`; journal entry: pid of the proxy, `org.mozilla.firefox` | | |
+| 31.2 layer and reboot | | |
+| 31.3 import, enable | | |
+| 31.4 sign in with polkit asking | | |
+| 31.5 upgrade to the newer build and reboot | | |
+| 31.6 copy renewed at login; signing still works | | |
+| 31.7 setup browsers disable, remove the package | | |
+| 31.8 final checks (paste the output of final-checks.sh) | | |
+| 32 documents against the finding and the spec | | |
+
+Every place the documents were not enough (file, step, what you needed and did not find):
+
+________
+
+Report the filled form to the milestone approver as in section 9. Do not paste key files, passwords or the `.p12`.

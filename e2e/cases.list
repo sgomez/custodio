@@ -123,3 +123,10 @@ doctor-exit-status
 doctor-never-prompts
 doctor-root-refused
 doctor-changes-nothing
+# F221: `custodio setup browsers enable`, `refresh` and `disable` with a fixture Flatpak installation on every target (e2e/flatpak-run.sh); never skipped.
+flatpak-enable
+flatpak-enable-idempotent
+flatpak-key-none-refused
+flatpak-refresh
+flatpak-disable-restores
+flatpak-absent-untouched

@@ -216,7 +216,7 @@ if phase_runs cli; then
 fi
 phase_done cli
 
-# The TPM kind cases (F133): alice imports an RSA 2048 and a P-256 key with the CLI and the kind they get is judged in the import result, the API's list, `custodio list` and the
+# The TPM kind cases (F133): alice imports an RSA and a P-256 key with the CLI; the kind they get is judged in the import result, the API's list, `custodio list` and the
 # journal; under a mode other than swtpm each case is reported skipped. After cli and before the upgrade.
 if phase_runs tpm-kind; then
     WORK=$work E2E_TPM=$tpm_mode bash /e2e/tpmkind-run.sh || fail "tpmkind-run.sh failed"
@@ -259,14 +259,14 @@ if phase_runs noplain; then
 fi
 phase_done noplain
 
-# The TPM-key-cannot-be-duplicated cases (F136): root loads the stored keys under the service's TPM, shows an empty authPolicy, a failing tpm2_duplicate and a blob a second swtpm refuses.
+# The tpm-dup cases (F136): the stored keys cannot be duplicated (empty authPolicy, failing tpm2_duplicate, a second swtpm refuses the blob).
 # Skipped in mode none. Both keys are deleted.
 if phase_runs tpmdup; then
     WORK=$work E2E_TPM=$tpm_mode bash /e2e/tpmdup-run.sh || fail "tpmdup-run.sh failed"
 fi
 phase_done tpmdup
 
-# The PCR cases (F137): alice imports an RSA 2048 and a P-256 key; root extends PCRs 7, 0 and 11 on the service's TPM, restarts the TPM and the service, and every key still signs. Reported
+# The PCR cases (F137): root extends PCRs 7, 0 and 11 on the service's TPM, restarts it and the service; every key still signs. Reported
 # skipped in mode none (no TPM). It restarts the service in the middle of the run: the steps below read the main pid fresh. Both keys are deleted.
 # In a VM run it comes last (below): its keys must survive the power cycle and the steps in between must not see them.
 if [ -z "$vm" ]; then
@@ -285,7 +285,7 @@ if phase_runs fallback; then
 fi
 phase_done fallback
 
-# The tpmfail cases (F139): with a TPM that is present and fails (unopenable, a TPM error) and with the credential service down, the import fails with the documented error, stores nothing,
+# The tpmfail cases (F139): with a failing TPM (unopenable, a TPM error) and with the credential service down, the import fails with the documented error, stores nothing,
 # leaves one journal entry and puts the key in no weaker kind. Only in swtpm (the cases change the TPM of the run themselves and restore it). After fallback and before the upgrade;
 # the TPM drop-in, the credential socket and the service are put back, and the keys it imports are deleted.
 if phase_runs tpmfail; then
@@ -320,6 +320,8 @@ phase_done fingerprint
 # The doctor cases (F204): containers only, after fingerprint.
 if [ -z "$vm" ] && phase_runs doctor; then WORK=$work bash /e2e/doctor-run.sh || fail "doctor-run.sh failed"; fi
 phase_done doctor
+if [ -z "$vm" ] && phase_runs flatpak; then WORK=$work bash /e2e/flatpak-run.sh || fail "flatpak-run.sh failed"; fi # F221
+phase_done flatpak
 
 # F214 (containers only): the unit settings, the service limit and flag.
 if [ -z "$vm" ] && phase_runs memory; then WORK=$work bash /e2e/memory-run.sh || fail "memory-run.sh failed"; fi

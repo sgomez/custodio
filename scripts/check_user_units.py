@@ -126,6 +126,13 @@ for n, p in change:
     if not any(t in ("paths.target", "default.target") for v in p.get("Install", {}).get("WantedBy", []) for t in v.split()):
         bad(f"change trigger: {n} is not WantedBy=paths.target or default.target")
 
+# Both descriptions name the two copies the refresh renews (a word in a comment does not count).
+for name, (_, text) in units.items():
+    description = " ".join(sections(text).get("Unit", {}).get("Description", [])).lower()
+    for word in ("flatpak", "snap"):
+        if word not in description:
+            bad(f"{name}: Description= does not name the {word.capitalize() if word == 'flatpak' else word}")
+
 # The service.
 if service_name:
     commands = service.get("Service", {}).get("ExecStart", [])

@@ -168,15 +168,20 @@ fn observe_firefox(root: &Path) -> Firefox {
         Ok(p) => p,
         Err(e) => return Firefox::CouldNot(e.to_string()),
     };
-    if profiles.is_empty() {
-        return Firefox::NoProfile;
-    }
     let installed = root.join(INSTALLED_MODULE.trim_start_matches('/'));
     let mut p11_kit = None;
-    let facts = profiles
+    let mut facts: Vec<ProfileFact> = profiles
         .iter()
         .map(|p| profile_fact(p, &env, &installed, &mut p11_kit))
         .collect();
+    facts.extend(crate::doctor_flatpak::observe(
+        &env.home,
+        &crate::register_flatpak::system_root(),
+        &installed,
+    ));
+    if facts.is_empty() {
+        return Firefox::NoProfile;
+    }
     Firefox::Profiles(facts)
 }
 
@@ -201,10 +206,11 @@ fn profile_fact(
         path: crate::report::tilde(&profile.path, Some(&env.home)),
         copy: profile.snap.then(|| copy_state(&copy_file, installed)),
         entry,
+        flatpak: None,
     }
 }
 
-fn entry_of(profile: &Profile, module: &Path) -> Entry {
+pub(crate) fn entry_of(profile: &Profile, module: &Path) -> Entry {
     let bytes = match read_bounded(&profile.path.join("pkcs11.txt")) {
         Ok(b) => b.unwrap_or_default(),
         Err(e) => return Entry::CouldNot(e.to_string()),
@@ -221,7 +227,7 @@ fn entry_of(profile: &Profile, module: &Path) -> Entry {
     }
 }
 
-fn copy_state(copy: &Path, installed: &Path) -> Copy {
+pub(crate) fn copy_state(copy: &Path, installed: &Path) -> Copy {
     let meta = match fs::symlink_metadata(copy) {
         Ok(m) => m,
         Err(e) => {

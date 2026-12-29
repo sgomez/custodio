@@ -19,6 +19,7 @@ EXEMPT=(
     "ci.yml:package"       # builds and inspects packages, runs no cargo test
     "ci.yml:ci"            # aggregator of the other jobs' results
     "mutants.yml:report"   # files a GitHub issue from the artifacts
+    "mutants.yml:resolve"  # closes GitHub issues after a clean sweep
 )
 # shellcheck source=scripts/install-sync-lib.sh
 . "$HERE/install-sync-lib.sh"

@@ -16,6 +16,7 @@ EXEMPT=(
     "ci.yml:ci"       # aggregator of the other jobs' results
     "ci.yml:signoff"  # reads a commit status
     "mutants.yml:report" # files a GitHub issue from the artifacts
+    "mutants.yml:resolve" # closes GitHub issues after a clean sweep
     "e2e.yml:result"  # aggregator of the e2e results
     "e2e.yml:changes" # reads the list of files of the PR
 )

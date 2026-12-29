@@ -485,6 +485,22 @@ pub fn lock_state(profile: &Path, local: Ipv4Addr) -> LockState {
     LockState::Free
 }
 
+/// [`lock_state`] for a browser in its own pid namespace (a Flatpak): the pid in `lock` means nothing on the host and the
+/// link outlives the browser, so `.parentlock` decides when it exists (docs/findings/F225.md).
+#[must_use]
+pub fn lock_state_sandboxed(profile: &Path, local: Ipv4Addr) -> LockState {
+    let has_parent_lock = fs::symlink_metadata(profile.join(".parentlock")).is_ok();
+    match legacy_lock(profile, local) {
+        Some(HeldReason::LiveProcess(_)) if has_parent_lock => {}
+        Some(reason) => return LockState::Held(reason),
+        None => {}
+    }
+    if parent_lock_held(profile) {
+        return LockState::Held(HeldReason::ParentLock);
+    }
+    LockState::Free
+}
+
 /// The real path of each directory, dropping those that do not exist and repeats.
 #[must_use]
 pub fn real_directories(dirs: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {

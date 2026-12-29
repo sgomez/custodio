@@ -17,6 +17,7 @@ import sys
 import time
 
 SOCK = "/run/fpvirt/sock"
+RETYPE_AFTER = 2.0  # seconds without any output after a password was typed: the reader flushed it away
 
 
 def main():
@@ -37,6 +38,7 @@ def main():
     counts = {"prompt-finger": 0, "prompt-password": 0}
     deadline = t0 + (kill_after if kill_after else 120)
     status = None
+    typed = None  # [text, time of the last write, writes so far]: a password not yet taken by its reader
     while True:
         # fprintd's verdicts
         try:
@@ -55,6 +57,11 @@ def main():
             if data:
                 out.write(data)
                 buf += data
+                typed = None  # the reader answered (its newline, or the next prompt): the password was taken
+        # a flush the reader does after turning the echo off can drop what was typed just before it: typed again while nothing came back
+        if typed and time.monotonic() - typed[1] > RETYPE_AFTER and typed[2] < 4 and not termios.tcgetattr(fd)[3] & termios.ECHO:
+            os.write(fd, typed[0])
+            typed[1:3] = time.monotonic(), typed[2] + 1
         # a refusal comes before the next prompt: judged first, so that the prompt's match does not skip it
         m = re.search(r"(?i)sorry, try again|authentication (failure|failed)|incorrect password", buf[used:])
         if m:
@@ -84,6 +91,7 @@ def main():
                     while time.monotonic() < end and termios.tcgetattr(fd)[3] & termios.ECHO:
                         time.sleep(0.02)
                     os.write(fd, (act[5:] + "\n").encode())
+                    typed = [(act[5:] + "\n").encode(), time.monotonic(), 1]
                 break
         done, st = os.waitpid(pid, os.WNOHANG)
         if done:

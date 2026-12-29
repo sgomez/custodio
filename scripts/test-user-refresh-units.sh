@@ -56,6 +56,20 @@ fixture nowrite-tmpfs
 sed -i 's/^NoNewPrivileges=yes/&\nTemporaryFileSystem=\/home/' "$tmp/nowrite-tmpfs/$USER_SRC/custodio-refresh.service"
 control nowrite-tmpfs "hardening" "TemporaryFileSystem"
 
+# The word stays in a comment of each file, so only a check of Description= itself can fail these.
+fixture nodesc-svc-flatpak
+sed -i 's/^\(Description=.*\) and the Flatpak/\1/' "$tmp/nodesc-svc-flatpak/$USER_SRC/custodio-refresh.service"
+control nodesc-svc-flatpak "custodio-refresh.service" "Flatpak"
+fixture nodesc-svc-snap
+sed -i 's/^\(Description=.*\) snap/\1 browser/' "$tmp/nodesc-svc-snap/$USER_SRC/custodio-refresh.service"
+control nodesc-svc-snap "custodio-refresh.service" "snap"
+fixture nodesc-path-flatpak
+sed -i 's/^\(Description=.*\)Flatpak/\1Other/' "$tmp/nodesc-path-flatpak/$USER_SRC/custodio-refresh.path"
+control nodesc-path-flatpak "custodio-refresh.path" "Flatpak"
+fixture nodesc-path-snap
+sed -i 's/^\(Description=.*\)snap/\1other/' "$tmp/nodesc-path-snap/$USER_SRC/custodio-refresh.path"
+control nodesc-path-snap "custodio-refresh.path" "snap"
+
 fixture nologin
 sed -i 's/^WantedBy=default.target/WantedBy=graphical-session.target/' "$tmp/nologin/$USER_SRC/custodio-refresh.service"
 control nologin "login trigger"

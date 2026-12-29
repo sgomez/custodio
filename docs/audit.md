@@ -82,8 +82,9 @@ polkit is asked about, and it is not used to allow or deny. The lookup runs once
 entry with a caller, adds at most 1 s to it, and a failing lookup is `undetermined`, never an error.
 
 - **The source is the caller's cgroup scope.** The process the bus pinned for the caller is looked for in the
-  scopes of the caller's `app.slice` (`app-flatpak-<app-id>-<n>.scope`, which flatpak creates), and the name of
-  the scope that lists it gives the app-id. `/.flatpak-info` is not used.
+  scopes of the caller's `app.slice` (`app-flatpak-<app-id>-<n>.scope`, which flatpak creates), and of the
+  `app-<app-id>.slice` in it where systemd 263 and later put them, and the name of the scope that lists it gives
+  the app-id. `/.flatpak-info` is not used.
 - **The app-id is not authenticated.** A process outside flatpak that can create a scope of that name in the
   user's `app.slice` can make its entries say any valid app-id. The field is a record to search by, not an
   authorization and not proof of who called. `none` is a best-effort finding: it does not prove that the
@@ -92,10 +93,27 @@ entry with a caller, adds at most 1 s to it, and a failing lookup is `undetermin
   `xdg-dbus-proxy`, so for a flatpak caller `CUSTODIO_PID` (and the process the app-id is looked up for) is the
   pid of the proxy, not of the application. `CUSTODIO_UID` is the user's.
 
+### The Flathub Firefox
+
+For a call from the Flathub Firefox (`custodio setup browsers enable` registers its copy of the module) the entry names the proxy as the
+caller and Firefox only as a record. The journal fields say:
+
+| Field | Value for a call from `org.mozilla.firefox` |
+|---|---|
+| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process. GNOME's dialog names no program |
+| `CUSTODIO_UID` | the user's uid |
+| `CUSTODIO_APP_ID_STATE` | `read` |
+| `CUSTODIO_APP_ID` | `org.mozilla.firefox` |
+| `CUSTODIO_TRANSPORT` | `bus` |
+
+Search for the app's calls with `journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_APP_ID=org.mozilla.firefox`.
+An entry with the state `none` or `undetermined` for a call you made from the Flatpak means the app-id could not be read: the call still
+asked polkit, and only the record is missing. The Flatpak can call all five methods; `ListKeys` asks nothing and leaves no entry, the other four each have their own.
+
 ## Transport
 
 `CUSTODIO_TRANSPORT` is `bus` for a call on the system bus and `socket` for a call on a snap socket (`Sign`
-only, for now). Entries written before the field existed are bus entries without it. On a socket entry:
+only, for now). A call from the Flathub Firefox is a `bus` entry (see "The Flathub Firefox"). Entries written before the field existed are bus entries without it. On a socket entry:
 
 - `CUSTODIO_UID` and `CUSTODIO_PID` are what the kernel reports for the connection's peer
   (`SO_PEERCRED`), never something the peer sent. The pid is the one the connecting process had in the
@@ -436,6 +454,8 @@ journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERAT
   They do not say who sat at the keyboard, and a shared account looks like one user.
 - **A true app-id.** See "Flatpak app-id": the value is read from a cgroup scope name, and a process that
   can create such a scope can choose it.
+- **That an entry names Firefox.** For a call from the Flathub Firefox the pid is the proxy's, and the entry's process is
+  `xdg-dbus-proxy`. `org.mozilla.firefox` is the record in `CUSTODIO_APP_ID`, read from a scope name as above.
 - **Pid reuse.** A process id is reused after the process exits; `CUSTODIO_PID` may no longer
   belong to the process that asked when you read the entry. Use it with the timestamp.
 - **Rate limiting.** journald may drop or delay entries when a service logs too much

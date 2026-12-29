@@ -85,35 +85,54 @@ fn open_app_slice(root: &std::path::Path, uid: u32) -> Option<OwnedFd> {
     Some(dir)
 }
 
-/// Finds the scope of the caller's `app.slice` that lists `pid`, and classifies its name.
-/// `None` when the scan finished without finding the pid; `Undetermined` for every failure and limit.
+/// Finds the scope of the caller's `app.slice`, or of an `app-*.slice` in it, that lists `pid`, and classifies its
+/// name. `None` when the scan finished without finding the pid; `Undetermined` for every failure and limit.
 pub(super) fn scan(root: &std::path::Path, uid: u32, pid: u32, until: Instant) -> AppIdOutcome {
     let Some(slice) = open_app_slice(root, uid) else {
         return AppIdOutcome::None;
     };
-    let Ok(dir) = Dir::read_from(&slice) else {
-        return AppIdOutcome::Undetermined;
+    walk(&slice, pid, until, &mut 0, true).unwrap_or(AppIdOutcome::None)
+}
+
+/// Looks for `pid` in the children of `slice`; `None` if it is not there. `seen` counts the children of every level.
+fn walk(
+    slice: &OwnedFd,
+    pid: u32,
+    until: Instant,
+    seen: &mut usize,
+    descend: bool,
+) -> Option<AppIdOutcome> {
+    let Ok(dir) = Dir::read_from(slice) else {
+        return Some(AppIdOutcome::Undetermined);
     };
-    let mut seen = 0usize;
     for entry in dir {
         let Ok(entry) = entry else {
-            return AppIdOutcome::Undetermined;
+            return Some(AppIdOutcome::Undetermined);
         };
         let name = entry.file_name().to_bytes();
         if name == b"." || name == b".." {
             continue;
         }
-        seen += 1;
-        if seen > MAX_CHILDREN || Instant::now() >= until {
-            return AppIdOutcome::Undetermined;
+        *seen += 1;
+        if *seen > MAX_CHILDREN || Instant::now() >= until {
+            return Some(AppIdOutcome::Undetermined);
         }
-        match lists(&slice, entry.file_name(), pid) {
-            Some(true) => return classify(Some(name)),
+        match lists(slice, entry.file_name(), pid) {
+            Some(true) => return Some(classify(Some(name))),
             Some(false) => {}
-            None => return AppIdOutcome::Undetermined,
+            None => return Some(AppIdOutcome::Undetermined),
+        }
+        // systemd 263 puts the scopes of an app in `app-<id>.slice`; one level, as it escapes the `-` of the id.
+        if descend
+            && name.starts_with(b"app-")
+            && name.ends_with(b".slice")
+            && let Some(nested) = open_dir(slice, entry.file_name())
+            && let Some(outcome) = walk(&nested, pid, until, seen, false)
+        {
+            return Some(outcome);
         }
     }
-    AppIdOutcome::None
+    None
 }
 
 /// Whether the child `name` of `slice` is a cgroup directory whose `cgroup.procs` lists `pid`. A child that is

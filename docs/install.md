@@ -84,6 +84,58 @@ bus check prints a notice and does not refuse. The service checks again every ti
 that the keys stay on disk and does not stop the service; reboot after it. The keys stay, as described in
 [Removing and purging](#removing-and-purging).
 
+### Bazzite with the Flathub Firefox
+
+Bazzite ships Firefox as the Flatpak `org.mozilla.firefox` from Flathub (branch `stable`). A Flatpak cannot read `/usr/lib`
+and cannot talk to the system bus on its own, so Custodio has to do three things for it, and `custodio setup browsers enable` does
+them. Layer the package and reboot into the new deployment:
+
+```console for=flatpak
+$ sudo rpm-ostree install ./custodio-0.1.0-1.x86_64.rpm
+$ sudo systemctl reboot
+```
+
+After the reboot, as yourself (not as root and not with `sudo`), close Firefox and register Custodio in its profiles:
+
+```console for=flatpak
+$ custodio setup browsers enable
+ok    Firefox (Flatpak)  override ~/.local/share/flatpak/overrides/org.mozilla.firefox: allowed Custodio (com.rfirma.Custodio1=talk)
+ok    Firefox (Flatpak)  module copy: placed
+ok    Firefox (Flatpak)  abcd1234.default-release: registered
+ok    Firefox (Flatpak)  efgh5678.default: registered
+      Restart the Flatpak Firefox to see the change.
+```
+
+The command allows the Flatpak to talk to the Custodio service on the system bus (a per-user Flatpak override, the
+permission `com.rfirma.Custodio1=talk`), places a copy of the module in the app's own directory
+(`~/.var/app/org.mozilla.firefox/custodio/`) and registers the copy in each profile. Start Firefox again to see the module in
+Settings > Privacy & Security > Security Devices. The [Firefox](#firefox) section says more about the command.
+
+To go back, undo the registration **before** you remove the package, with the browsers closed:
+
+```console for=flatpak
+$ custodio setup browsers disable
+ok    Firefox (Flatpak)  abcd1234.default-release: removed
+ok    Firefox (Flatpak)  efgh5678.default: removed
+ok    Firefox (Flatpak)  module copy: removed
+ok    Firefox (Flatpak)  override ~/.local/share/flatpak/overrides/org.mozilla.firefox: removed com.rfirma.Custodio1 for Custodio
+      Restart the Flatpak Firefox to see the change.
+```
+
+A profile Firefox never opened keeps the empty NSS database that `enable` created in it. Then remove the package and reboot (if
+`rpm-ostree` says `Transaction in progress`, Bazzite is updating itself: wait and repeat the command before you reboot):
+
+```console for=flatpak
+$ sudo rpm-ostree uninstall custodio
+$ sudo systemctl reboot
+```
+
+The order matters because `rpm-ostree uninstall` runs no removal script, and the package cannot reach your home anyway. If you remove
+it first, the override stays and names a service that is gone, and the profiles keep an entry for a module that no longer works. That
+fails closed: Firefox cannot sign with it, and nothing is signed. If it happens, put the package back (`rpm-ostree install`),
+run `custodio setup browsers disable`, and remove the package again. The keys stay on disk, as described in
+[Removing and purging](#removing-and-purging).
+
 ## Shell completion
 
 The package installs a completion for bash, zsh and fish. Each shell finds its file without
@@ -171,7 +223,7 @@ ok    Firefox (snap)  efgh5678.default: registered
       Restart the browsers to see the change.
 ```
 
-It finds the profiles of Firefox, of its derivatives and of the Firefox snap, and prints what it did in each. The snap
+It finds the profiles of Firefox, of its derivatives, of the Firefox snap and of the Flathub Firefox (see [Bazzite](#bazzite-with-the-flathub-firefox)), and prints what it did in each. The snap
 cannot read `/usr/lib`, so the command places a copy of the module in the snap's own directory and registers the copy.
 Run it again whenever you like: what is already registered stays as it is. A profile that a running browser holds is
 skipped: its line is `FAIL`, with the fix under it, and the command exits with an error. Do this once for each user, and again for a new profile.
@@ -208,8 +260,8 @@ The profile directory is the "Root Directory" shown in `about:profiles`. `moduti
 Debian's `libnss3-tools` and in Fedora's and RHEL's `nss-tools`. The same can be done in Firefox under Settings >
 Privacy & Security > Security Devices > Load, with the same path (not tried; not for the snap, see above). Firefox's
 derivatives (LibreWolf, Thunderbird and others) take the same commands with their own profile directory (not tried).
-A Flatpak Firefox does not see the module at all, and the manual route does not help the snap: it needs the copy
-that the command places.
+The manual route does not help the snap or the Flatpak Firefox: each needs the copy that the command places, and the Flatpak
+also needs its permission ([Bazzite with the Flathub Firefox](#bazzite-with-the-flathub-firefox)).
 
 ## Why a bus without ProcessFD is refused
 
@@ -263,7 +315,8 @@ Before you uninstall, undo the fingerprint and the registration. The package lea
 still letting a finger answer polkit, so if you turned the fingerprint on, run `sudo custodio setup fingerprint disable`
 first ([above](#fingerprint-for-polkit-dialogs)).
 
-Then undo the registration, as each user who ran it, with the browsers closed. It is in the user's home, which the package
+Then undo the registration, as each user who ran it, with the browsers closed (for the Flathub Firefox, see
+[Bazzite](#bazzite-with-the-flathub-firefox)). It is in the user's home, which the package
 cannot reach:
 
 ```console

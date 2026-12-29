@@ -35,6 +35,7 @@ case_group() {
     fallback-*) echo fallback ;;
     memory-*) echo memory ;; # F214: the unit's swap and core settings and the service's own limit and flag, debian13 containers only
     doctor-*) echo doctor ;; # F204: custodio doctor as a regular user, containers only
+    flatpak-*) echo flatpak ;; # F221: a fixture Flatpak installation, containers only, after doctor
     fingerprint-*) echo fingerprint ;; # F199: the fingerprint command on the real /etc, containers only
     tpmfail-*) echo tpmfail ;;
     tpm-clear-*) echo tpmclear ;; # before tpm-*, which the end of guest.sh reports
@@ -103,6 +104,7 @@ phase_runs() {
     journalkind) selected_in journalkind ;;
     fingerprint) selected_in fingerprint ;;
     doctor) selected_in doctor ;;
+    flatpak) selected_in flatpak ;;
     upgrade) selected_in upgrade || selected_in lifecycle ;;
     lifecycle) selected_in lifecycle ;;
     *) echo "select.sh: unknown phase '$1'" >&2; return 2 ;;

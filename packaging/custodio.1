@@ -172,9 +172,33 @@ On every run, a copy whose bytes differ from the module is replaced at the same 
 .BR replaced ;
 a run never creates a copy where there was none unless it registers a snap profile.
 If a copy cannot be replaced, its line is \fBFAIL\fR with the reason and the exit status is 1.
+.PP
+For the Flathub Firefox (\fBorg.mozilla.firefox\fR, branch \fBstable\fR, in the system or the user Flatpak installation, found by its files; \fBflatpak\fR is not run),
+.B setup browsers enable
+keeps a copy of the module at
+.IR ~/.var/app/org.mozilla.firefox/custodio/libcustodio_pkcs11.so ,
+registers that copy in the profiles under both of the app's profile roots
+.RI ( ~/.var/app/org.mozilla.firefox/.mozilla/firefox
+and
+.IR ~/.var/app/org.mozilla.firefox/config/mozilla/firefox ),
+and adds to the app's per-user override the permission
+.B com.rfirma.Custodio1=talk
+(under \fB[System Bus Policy]\fR), so that the sandbox may talk to the service.
+Before it changes the override it records whether it adds the key, the group and the file, in a file in
+.IR $XDG_STATE_HOME/custodio
+(by default
+.IR ~/.local/state/custodio ).
+If the key already has another value
+.RB ( none ,
+.B see
+or
+.BR own ),
+it is left alone, with a warning that names the key and the value, and nothing is registered for the app.
+The restart advice names the Flatpak Firefox.
+A copy that differs from the module is replaced, as for the snap.
 .TP
 .B \-\-module \fIpath\fR
-Use this library instead of the installed one (\fBenable\fR), or copy from it to the snap's copy (\fBrefresh\fR).
+Use this library instead of the installed one (\fBenable\fR), or copy from it to the snap's and the Flatpak's copies (\fBrefresh\fR).
 It must exist: otherwise one error is printed and nothing is changed.
 .PP
 .B setup browsers disable
@@ -187,7 +211,13 @@ The module file need not exist, and
 takes no
 .BR \-\-module .
 It also deletes the snap copy.
-If a snap profile is open, that profile keeps its entry and the copy stays, the profile is named, and the exit status is 1.
+For the Flathub Firefox it removes the entries, deletes its copy and the copy's directory, and puts the override back as the record says:
+the key is removed if
+.B setup browsers enable
+added it, and an override file that it created is deleted when it is empty.
+Without a record it warns, naming the key, and leaves the override as it is.
+A malformed override is left as it is, with an error line.
+If a profile of the snap or the Flatpak is open, that profile keeps its entry and the copy stays, the profile is named, and the exit status is 1.
 .PP
 .B setup browsers refresh
 only replaces the snap copy if it exists and its bytes differ from the module's (from the library given with
@@ -195,6 +225,9 @@ only replaces the snap copy if it exists and its bytes differ from the module's 
 when there is one); it does nothing else (no profile is read, and
 .BR modutil (1)
 is not needed).
+The Flathub Firefox's copy,
+.IR ~/.var/app/org.mozilla.firefox/custodio/libcustodio_pkcs11.so ,
+is refreshed the same way, on its own line and journal entry.
 It never creates a copy, and does nothing, with exit status 0, if there is no installed module.
 The outcome (\fBrefreshed\fR, up to date, no copy, no installed module, or the failure and its reason) is written to your journal with the identifier \fBcustodio\-register\fR, at error priority for a failure.
 A journal that cannot be reached is reported on standard error and does not change the exit status.
@@ -251,7 +284,7 @@ is waited for 1.5 seconds for each question.
 Three more checks follow.
 The module is registered in each Firefox profile, one line per profile, found as
 .B setup browsers enable
-finds them (the Firefox snap's copy of the module included, and a stale copy is \fBFAIL\fR);
+finds them (the Firefox snap's copy of the module included, and a stale copy is \fBFAIL\fR; for the Flathub Firefox, a profile is \fBFAIL\fR when the copy is missing or old, or the app lacks \fBcom.rfirma.Custodio1=talk\fR in the user's override or, when the user's has no such key, the system's; an override that cannot be read is \fB?\fR);
 a system where NSS loads the p11-kit proxy needs no registration;
 the fix is \fBcustodio setup browsers enable\fR.
 The systemd journal is persistent, read from \fIjournald.conf\fR, its drop-ins and \fI/var/log/journal\fR, never with \fBjournalctl\fR;

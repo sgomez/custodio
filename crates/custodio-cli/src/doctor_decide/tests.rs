@@ -159,6 +159,7 @@ fn varied_reports() -> Vec<Report> {
         path: path.into(),
         copy: None,
         entry,
+        flatpak: None,
     };
     let mut all = Vec::new();
     let mut f = facts(Reader::Failed("a\x1b[2Jb".into()), Fingers::NotAsked);
@@ -292,6 +293,7 @@ fn the_profiles_get_one_line_each_and_one_fix_under_the_last_that_needs_it() {
         path: path.into(),
         copy: None,
         entry,
+        flatpak: None,
     };
     f.firefox = Firefox::Profiles(vec![
         profile("~/.mozilla/firefox/a.default", Entry::Missing),
@@ -352,6 +354,7 @@ fn the_failing_checks_are_named_once_each_in_report_order() {
         browser: "Firefox",
         path: path.into(),
         copy: None,
+        flatpak: None,
         entry: Entry::Missing,
     };
     f.firefox = Firefox::Profiles(vec![missing("/a"), missing("/b")]);

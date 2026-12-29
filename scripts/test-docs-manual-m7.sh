@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test of sections 26 onward of docs/manual-acceptance.md (F208, acceptance 16 for the M7 manual steps). It cuts the page at section 26 and
+# Test of sections 26 to 29 of docs/manual-acceptance.md (F208, acceptance 16 for the M7 manual steps; F223 ends the cut before section 30, the first M8 section). It cuts the page at section 26 and
 # runs every `console` block there as written, in one fixture system, with the stand-ins of test-docs-guide.sh (the real dpkg installs,
 # removes and purges the .deb; the real custodio on private buses with a fake fprintd), so the install notice and every output the page
 # shows are compared. Then it runs the page's own final-checks script (the `bash` block of the page) on the fixture root: clean after the
@@ -51,14 +51,14 @@ fail=0
 bad() { echo "$NAME: $*" >&2; fail=1; }
 [ -s "$DOC" ] || { echo "$NAME: $DOC is missing or empty" >&2; exit 1; }
 
-# prepare PAGE DIR: the sections from 26 on in DIR/tree/docs/m7.md (links resolve as in the real tree); the page's `bash` block in DIR/checks.sh,
+# prepare PAGE DIR: sections 26 up to (not including) 30 in DIR/tree/docs/m7.md (links resolve as in the real tree); the page's `bash` block in DIR/checks.sh,
 # and the cut without it (the guide script runs only `console` blocks).
 prepare() {
     local page=$1 dir=$2 e
     mkdir -p "$dir/tree"
     for e in "$ROOT"/*; do [ "$(basename "$e")" = docs ] || ln -sfn "$e" "$dir/tree/$(basename "$e")"; done
     [ -d "$dir/tree/docs" ] || cp -rs "$ROOT/docs" "$dir/tree/docs"
-    awk '/^## 26\. /{f=1} f' "$page" > "$dir/cut.md"
+    awk '/^## 26\. /{f=1} /^## 30\. /{f=0} f' "$page" > "$dir/cut.md"
     # the bash block that holds the final checks (it defines check()); the other kinds stay for the kind rule
     python3 -I -c '
 import re, sys
@@ -110,6 +110,8 @@ if [ -z "${CHECK_ONLY:-}" ] && [ "$fail" = 0 ]; then
 import sys
 t = sys.stdin.read()
 sys.stdout.write(t.replace("```console\n$ custodio list\n", "```bash\n$ custodio list\n", 1))'
+    # the cut must end at section 30: with that heading broken, the M8 sections (their bash block and console blocks) fall into it
+    control "the M8 sections swallowed by the cut" run sed 's/^## 30\. /## 3O. /'
     control "a custodio command with a wrong flag" run sed '0,/^\$ custodio import --id ana ana.p12$/s//$ custodio import --idd ana ana.p12/'
     control "a setup command with an option the binary rejects" run sed '0,/^\$ custodio setup browsers enable$/s//$ custodio setup browsers enable --nonsense/'
     control "an output line changed" run sed '0,/^warn  ana  /s//warn  anx  /'

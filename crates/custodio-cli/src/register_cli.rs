@@ -9,7 +9,11 @@ use crate::doctor_later::FIREFOX;
 use crate::help::BROWSERS_PREFIX;
 use crate::parse::Wrong;
 use crate::register_discover::Environment;
-use crate::register_native::{INSTALLED_MODULE, MODUTIL, Options, Outcome, Report, RunError, run};
+use crate::register_flatpak::{FLATPAK_NAME, FlatpakEnv, RESTART as FLATPAK_RESTART};
+use crate::register_flatpak_refresh::{copy_path as flatpak_copy_path, refresh_flatpak};
+use crate::register_native::{
+    INSTALLED_MODULE, MODUTIL, Options, Outcome, Report, RunError, run_with,
+};
 use crate::register_snap::{
     DEFAULT_JOURNAL_SOCKET, Refresh, copy_path, journal_datagram, refresh_only, send_to_journal,
 };
@@ -152,6 +156,22 @@ pub fn register_command<W: io::Write>(
     out: &mut W,
     on: bool,
 ) -> Result<(), RegisterError> {
+    register_command_flatpak(args, env, None, euid, var, out, on)
+}
+
+/// [`register_command`], covering the Flathub Firefox as well when `flatpak` is given and the app is installed.
+///
+/// # Errors
+/// See [`RegisterError`].
+pub fn register_command_flatpak<W: io::Write>(
+    args: &RegisterArgs,
+    env: &Environment,
+    flatpak: Option<&FlatpakEnv>,
+    euid: u32,
+    var: impl Fn(&str) -> Option<OsString>,
+    out: &mut W,
+    on: bool,
+) -> Result<(), RegisterError> {
     refuse_root_and_sudo(euid, var).map_err(RegisterError::Refused)?;
     let module = args
         .module
@@ -162,7 +182,7 @@ pub fn register_command<W: io::Write>(
         modutil: OsString::from(MODUTIL),
         remove: args.remove,
     };
-    let report = run(env, &options).map_err(RegisterError::Run)?;
+    let report = run_with(env, &options, flatpak).map_err(RegisterError::Run)?;
     let _ = write!(
         out,
         "{}",
@@ -207,10 +227,25 @@ pub fn register_lines(report: &Report, remove: bool) -> Vec<report::Line> {
             }
         })
         .collect();
-    if report.lines.iter().any(|l| l.outcome.changed_entries())
-        && let Some(last) = lines.last_mut()
+    let changed = |flatpak: bool| {
+        report
+            .lines
+            .iter()
+            .any(|l| (l.browser == FLATPAK_NAME) == flatpak && l.outcome.changed_entries())
+    };
+    // The Flatpak's lines come last, so its restart is under the last line and the browsers' under the last other one.
+    if changed(false)
+        && let Some(i) = report.lines.iter().rposition(|l| l.browser != FLATPAK_NAME)
     {
-        last.under.push(RESTART.to_owned());
+        lines[i].under.push(RESTART.to_owned());
+    }
+    let flatpak_changed = changed(true)
+        || report.lines.iter().any(|l| {
+            l.browser == FLATPAK_NAME
+                && matches!(l.outcome, Outcome::CopyPlaced | Outcome::CopyRefreshed)
+        });
+    if flatpak_changed && let Some(last) = lines.last_mut() {
+        last.under.push(FLATPAK_RESTART.to_owned());
     }
     lines
 }
@@ -221,6 +256,10 @@ pub const RESTART: &str = "Restart the browsers to see the change.";
 /// The line of `--refresh-only`: the copy, tilde'd, and what happened to it.
 #[must_use]
 pub fn refresh_line(outcome: &Refresh, copy: &Path, home: &Path) -> report::Line {
+    refresh_line_named(SNAP_COPY, outcome, copy, home)
+}
+
+fn refresh_line_named(name: &str, outcome: &Refresh, copy: &Path, home: &Path) -> report::Line {
     let (state, what) = match outcome {
         Refresh::Refreshed => Outcome::CopyRefreshed.state_text(),
         Refresh::UpToDate => Outcome::CopyUpToDate.state_text(),
@@ -235,8 +274,17 @@ pub fn refresh_line(outcome: &Refresh, copy: &Path, home: &Path) -> report::Line
         Refresh::Failed(why) => (State::NotOk, crate::cert_text::escape(why)),
     };
     let copy = crate::cert_text::escape(&report::tilde(copy, Some(home)));
-    report::Line::new(state, SNAP_COPY, format!("{copy}: {what}"))
+    report::Line::new(state, name, format!("{copy}: {what}"))
 }
+
+/// The line of `--refresh-only` for the Flatpak copy.
+#[must_use]
+pub fn flatpak_refresh_line(outcome: &Refresh, copy: &Path, home: &Path) -> report::Line {
+    refresh_line_named(FLATPAK_COPY, outcome, copy, home)
+}
+
+/// The name of the Flatpak copy's `--refresh-only` line.
+pub const FLATPAK_COPY: &str = "flatpak copy";
 
 /// The name of the `--refresh-only` line.
 pub const SNAP_COPY: &str = "snap copy";
@@ -266,29 +314,37 @@ pub fn refresh_only_command<W: io::Write, E: io::Write>(
         .module
         .clone()
         .unwrap_or_else(|| PathBuf::from(INSTALLED_MODULE));
-    let copy = copy_path(&env.home);
-    let outcome = refresh_only(&env.home, &module);
-    let _ = write!(
-        out,
-        "{}",
-        report::render(&[refresh_line(&outcome, &copy, &env.home)], on)
-    );
-    if let Err(e) = send_to_journal(journal, &journal_datagram(&outcome, &copy)) {
-        let _ = writeln!(
-            err,
-            "custodio: {}\ncheck that systemd-journald runs: systemctl status systemd-journald",
-            crate::cert_text::escape(&format!(
-                "cannot write to the journal at {}: {e}",
-                journal.display()
-            ))
-        );
+    let mut failures = Vec::new();
+    let snap = (copy_path(&env.home), refresh_only(&env.home, &module));
+    let flatpak = refresh_flatpak(&env.home, &module).map(|o| (flatpak_copy_path(&env.home), o));
+    let shown = [(&snap, false)]
+        .into_iter()
+        .chain(flatpak.iter().map(|f| (f, true)));
+    for ((copy, outcome), is_flatpak) in shown {
+        let line = if is_flatpak {
+            flatpak_refresh_line(outcome, copy, &env.home)
+        } else {
+            refresh_line(outcome, copy, &env.home)
+        };
+        let _ = write!(out, "{}", report::render(&[line], on));
+        if let Err(e) = send_to_journal(journal, &journal_datagram(outcome, copy)) {
+            let _ = writeln!(
+                err,
+                "custodio: {}\ncheck that systemd-journald runs: systemctl status systemd-journald",
+                crate::cert_text::escape(&format!(
+                    "cannot write to the journal at {}: {e}",
+                    journal.display()
+                ))
+            );
+        }
+        if let Refresh::Failed(why) = outcome {
+            failures.push(format!("cannot replace the copy {}: {why}", copy.display()));
+        }
     }
-    match outcome {
-        Refresh::Failed(why) => Err(RegisterError::Refresh(format!(
-            "cannot replace the copy {}: {why}",
-            copy.display()
-        ))),
-        _ => Ok(()),
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(RegisterError::Refresh(failures.join("\ncustodio: ")))
     }
 }
 

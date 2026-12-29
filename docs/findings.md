@@ -69,6 +69,7 @@ Rules:
 - [F118](findings/F118.md) — descriptors of the `systemd-creds` child: a plain `Command` leaks every inherited descriptor; `/usr/bin/bash -c` closes them before `exec` without `unsafe`.
 - [M01-acceptance](findings/M01-acceptance.md) — M0/M1 manual run (ubuntu2604): rFirma passes with its own fixes; Firefox snap cannot load the module; Mozilla .deb needs manual registration.
 - [acceptance-6-fingerprint](findings/acceptance-6-fingerprint.md) — acceptance 6 with libfprint's virtual device (ubuntu2604): pass; each signature asks for the finger again, unmatched falls back to password.
+- [M08-flatpak-route](findings/M08-flatpak-route.md) — Flathub Firefox (Bazzite, Fedora 44): a module copy in `~/.var/app/org.mozilla.firefox/` plus `--system-talk-name` signs, polkit on the proxy each time; Flatpak's p11-kit forwarding carries only trust.
 - [F131](findings/F131.md) — e2e TPM: the F108 route works in the final harness on every target (swtpm and none; lacking on debian13); the unit is checked in a transient unit built from its own properties.
 - [F134](findings/F134.md) — sign-* e2e: pkcs11-tool cannot do PSS with this module (no public key object), so `e2e/p11-pss.py` calls it; salts 0/hash/max sign, max+1 and a 246-byte RSA-PKCS payload give CKR_DATA_INVALID; `lacking` (RSAPSS removed) leaves both keys `tpm`; no container can give `encrypted-tpm` (systemd's creds daemon skips the TPM in any container, no override in 257)
 - [F135](findings/F135.md) — noplain-* e2e: state dir `/var/lib/private/custodio`, one file per key; `check-no-plaintext.sh` runs unchanged in the container via a read-only mount of both script files
@@ -107,3 +108,7 @@ Rules:
 - [F199](findings/F199.md) — fprintd packages, module paths and the ctypes PAM client per family; Debian's fprintd profile is off by default
 - [F200](findings/F200.md) — VM fingerprint group (Ubuntu 26.04, polkit 127, fprintd 1.94.5): pkexec fails under su so pkttyagent+pkcheck; text agent asks the password once; timeout reports `no-match`; journal key field `CUSTODIO_KEY_ID`.
 - [F201](findings/F201.md) — double prompt, switch + override on Ubuntu 26.04: matching finger prompts once, a wrong finger or no touch twice (B 20 s) or four times/40 s (Omarchy-style file); doctor warns on both fprintd lines.
+- [F224](findings/F224.md) — VM fingerprint flake: harness races (password flushed by the reader, scan before the socket accepts), fixed by retyping and retrying; no product cause.
+- [F225](findings/F225.md) — M8 acceptance 7 on Fedora 44: pass. A Flatpak Firefox leaves `lock` -> `IP:+2` on every exit and pid 2 is always alive on the host, so `.parentlock` decides there; GNOME's polkit dialog names no program.
+- [F226](findings/F226.md) — M8 acceptance 8 on Bazzite: pass. `enable` leaves an empty NSS database in a profile never opened; `modutil` comes and goes with the package, so the final checks compare `pkcs11.txt`.
+- [F227](findings/F227.md) — M8 acceptance 9, the documents: `ListKeys` asks polkit nothing and leaves no entry, from the Flatpak too; the documents and the spec said otherwise.

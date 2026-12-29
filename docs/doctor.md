@@ -150,6 +150,14 @@ A profile is `FAIL` when the module is not registered in it, when it is register
 Firefox snap, when the snap's own copy of the module is missing or older than the installed module. A system where NSS loads the
 p11-kit proxy is `ok` without registration.
 
+For the Flathub Firefox (`org.mozilla.firefox`, `stable`, system or user installation), the profiles under
+`~/.var/app/org.mozilla.firefox` are listed with the others and are `FAIL` when the module is not registered with the app's copy
+of it, when the copy in `~/.var/app/org.mozilla.firefox/custodio/` is missing or older than the installed module, when the entry is at a path that is
+gone, or when the app lacks the permission to talk to Custodio (`com.rfirma.Custodio1=talk`). The permission is the value in the user's
+override of the app, or, when the user's file does not have the key, in the system's. The fix is `custodio setup browsers enable` and a
+restart of the Flatpak Firefox. A profile is `?` when the copy, the profile's `pkcs11.txt` or an override file cannot be read or parsed
+(a link, a directory, a malformed or too large file); the fix is to correct it and run `custodio doctor` again.
+
 A profile is `?` when its `pkcs11.txt`, or the snap's copy of the module, cannot be read; the line says which file and why, and the
 fix is to correct that and run `custodio doctor` again. The single `profiles` line is `?` when the profiles cannot be looked for: a
 `profiles.ini` that cannot be read or parsed (the line names it; fix or remove it), or `HOME` not set (run `custodio doctor` as

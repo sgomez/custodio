@@ -13,9 +13,11 @@ use crate::browser_files::{FileError, LockState, read_bounded};
 use crate::cert_text::escape;
 pub use crate::register_cli::{
     Refusal, RegisterArgs, RegisterError, default_journal_socket, parse_register_args,
-    refresh_only_command, refuse_root_and_sudo, register_command,
+    refresh_only_command, refuse_root_and_sudo, register_command, register_command_flatpak,
 };
 use crate::register_discover::{Environment, Profile, discover};
+use crate::register_flatpak::{FlatpakEnv, enable};
+use crate::register_flatpak_disable::disable;
 use crate::register_modutil::{instead_of_registering, modutil};
 use crate::register_snap::{copy_path, snap_lines};
 use crate::report::{self, State};
@@ -141,6 +143,10 @@ pub enum Outcome {
     CopyKept,
     /// The snap's copy could not be replaced or deleted: the reason.
     CopyFailed(String),
+    /// A line of the Flatpak half that is not about a profile or the copy.
+    Note(State, String),
+    /// Same, and it changed something the Flatpak Firefox sees after a restart.
+    Done(String),
 }
 
 impl Outcome {
@@ -155,13 +161,18 @@ impl Outcome {
                 | Self::CopyRemoved
                 | Self::CopyKept
                 | Self::CopyFailed(_)
+                | Self::Note(..)
+                | Self::Done(_)
         )
     }
 
     /// Whether the person can fix it, so that the exit status is not zero.
     #[must_use]
     pub const fn is_fixable_skip(&self) -> bool {
-        matches!(self, Self::Held(_) | Self::Failed(_) | Self::CopyFailed(_))
+        matches!(
+            self,
+            Self::Held(_) | Self::Failed(_) | Self::CopyFailed(_) | Self::Note(State::NotOk, _)
+        )
     }
 }
 
@@ -193,6 +204,8 @@ impl Outcome {
                 "replaced, it differed from the module".to_owned(),
             ),
             Self::CopyUpToDate => (State::Ok, "up to date".to_owned()),
+            Self::Note(state, text) => (*state, escape(text)),
+            Self::Done(text) => (State::Ok, escape(text)),
             Self::CopyKept => (
                 State::Ok,
                 "kept, an open profile may still use it".to_owned(),
@@ -203,7 +216,10 @@ impl Outcome {
     /// Whether the browsers see something new after a restart.
     #[must_use]
     pub const fn changed_entries(&self) -> bool {
-        matches!(self, Self::Registered | Self::Refreshed | Self::Removed(_))
+        matches!(
+            self,
+            Self::Registered | Self::Refreshed | Self::Removed(_) | Self::Done(_)
+        )
     }
 }
 
@@ -235,6 +251,9 @@ impl Line {
     #[must_use]
     pub fn report_line(&self) -> report::Line {
         let (state, what) = self.outcome.state_text();
+        if let Outcome::Note(..) | Outcome::Done(_) = self.outcome {
+            return report::Line::new(state, self.browser, what);
+        }
         let place = if self.outcome.is_copy() {
             "module copy".to_owned()
         } else {
@@ -294,7 +313,7 @@ impl fmt::Display for RunError {
 impl std::error::Error for RunError {}
 
 /// Whether `program` is a file in a directory of `PATH` (an absolute `program` is its own path: `join` replaces).
-fn program_exists(program: &OsStr) -> bool {
+pub(crate) fn program_exists(program: &OsStr) -> bool {
     let p = Path::new(program);
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(p).is_file()))
@@ -459,6 +478,35 @@ pub(crate) fn handle(
 /// A [`RunError`]: discovery failed, the module to register is missing, or `modutil` is not installed. Nothing has
 /// been changed then.
 pub fn run(env: &Environment, options: &Options) -> Result<Report, RunError> {
+    run_with(env, options, None)
+}
+
+/// [`run`], and the Flathub Firefox too when `flatpak` is given and the app is installed.
+///
+/// # Errors
+/// As [`run`].
+pub fn run_with(
+    env: &Environment,
+    options: &Options,
+    flatpak: Option<&FlatpakEnv>,
+) -> Result<Report, RunError> {
+    let mut report = run_native(env, options)?;
+    if let Some(flatpak) = flatpak
+        && options.remove
+    {
+        report
+            .lines
+            .extend(disable(&env.home, env.local_address, flatpak, options));
+    } else if let Some(flatpak) = flatpak
+        && let Some(lines) = enable(&env.home, env.local_address, flatpak, options)
+            .map_err(RunError::MissingModule)?
+    {
+        report.lines.extend(lines);
+    }
+    Ok(report)
+}
+
+fn run_native(env: &Environment, options: &Options) -> Result<Report, RunError> {
     let profiles = discover(env).map_err(RunError::Discover)?;
     let copy = copy_path(&env.home);
     if profiles.is_empty() && fs::symlink_metadata(&copy).is_err() {
