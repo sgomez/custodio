@@ -47,6 +47,10 @@ skip = [
   # Two proc-macro generations in the build graph (displaydoc/thiserror-impl on syn 3, the asn1-rs
   # derives on syn 2) via p12-keystore. Build-time only; nothing from either ships in the binary.
   { crate = "syn@2.0.119", reason = "proc-macro only; pulled in by asn1-rs-derive via p12-keystore" },
+  # Windows-only, never compiled here: zbus 6.9 (RUSTSEC-2026-0724) needs windows-sys 0.101, rustix and others 0.61.
+  # Drop both entries when they meet.
+  { crate = "windows-sys@0.61.2", reason = "Windows-only; zbus 6.9 needs 0.101" },
+  { crate = "windows-link@0.2.1", reason = "Windows-only; pulled in by windows-sys 0.61" },
 ]
 skip-tree = []
 
