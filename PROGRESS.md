@@ -64,3 +64,10 @@ with an empty context.
   the unit test. Dropped the no-op lines and the unused `comm` field; `assert_clean` now bars `"` everywhere (no batch here).
 - `just quick`, `just api-contract` pass; `just mutants-diff F232`: 82 mutants, 61 caught, 21 unviable, none survived, 9 min.
 - Next session should: run the verify.
+
+### 2026-12-30 — F233 — attempt 1
+- Done: `dialog` guest step (`e2e/dialog-run.sh`, `dialog-user.sh`, `dialog-pty.py`, `select.sh`, `guest.sh`), four ids in `e2e/cases.list`. On debian13 the step runs in ~17 s
+  (import, one sign, 12 hostile signs, delete); every signature verifies; the processes' `comm` are the hostile names. Agent must be registered for the signer's own pid (polkitd matches `unix-process:<pid>`).
+- Found: under `ProtectProc=invisible` the service cannot read another user's `/proc/<pid>/comm`, so every native caller shows "An unknown program" (`docs/findings/F233.md`). BLOCKED.md asks for the choice (loosen unit vs deviation).
+- Not done: `e2e/dialog.py`, `scripts/test-e2e-dialog.sh`, contract steps 1–5 not ticked, `just quick` and the five-target runs not run.
+- Next session should: read the answer to BLOCKED.md, amend the contract accordingly, then write the judge from the real transcripts (format: `^[[1;31m==== AUTHENTICATING FOR <action> ====`, message line, `Authenticating as: <user>`, `Password: `, `==== AUTHENTICATION COMPLETE ====`).
