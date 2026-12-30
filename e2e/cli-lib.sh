@@ -9,7 +9,7 @@ CLI_ACTION_DELETE=com.rfirma.custodio.delete-certificate
 # shellcheck disable=SC2034
 CLI_ACTION_IMPORT=com.rfirma.custodio.import-certificate
 
-# cli_list_block_problems LISTFILE ID TYPE SUBJECT ENDDATE: the row of ID in `custodio list` (id, type, kind, subject, end of validity, cells
+# cli_list_block_problems LISTFILE ID TYPE SUBJECT ENDDATE: the row of ID in `custodio list` (id, type, kind, policy, subject, end of validity, cells
 # separated by two spaces) has exactly this type, the common name of SUBJECT (`CN=x` is shown as `x`) and this end of validity (all taken from OpenSSL on
 # the key and certificate that were imported, not from what the CLI might print for every key)
 cli_list_block_problems() {
@@ -18,8 +18,8 @@ cli_list_block_problems() {
     [ -n "$row" ] || { echo "$file: no row for $id"; return; }
     cell() { awk -F'  +' -v n="$1" '{ print $n }' <<< "$row"; }
     [ "$(cell 2)" = "$3" ] || echo "$id: the row has type '$(cell 2)', expected '$3': $row"
-    [ "$(cell 4)" = "${4#CN=}" ] || echo "$id: the row has subject '$(cell 4)', expected '${4#CN=}'"
-    [ "$(cell 5)" = "$5" ] || echo "$id: the row has end of validity '$(cell 5)', expected '$5'"
+    [ "$(cell 5)" = "${4#CN=}" ] || echo "$id: the row has subject '$(cell 5)', expected '${4#CN=}'"
+    [ "$(cell 6)" = "$5" ] || echo "$id: the row has end of validity '$(cell 6)', expected '$5'"
 }
 # cli_list_only_problems LISTFILE ID...: the ids listed are exactly these (no other key, e.g. another account's)
 cli_list_only_problems() {
@@ -38,7 +38,7 @@ cli_none_problems() {
 }
 # cli_has_keys_problems LISTFILE: the list is not the none sentence (the control that the other account's list is not empty at the same time)
 cli_has_keys_problems() {
-    awk -F'  +' 'NF == 0 || /^You have no keys/ { exit } NF >= 5 { found = 1 } END { exit !found }' "$1" || echo "$1 shows no key: the none case proves nothing without a non-empty list beside it"
+    awk -F'  +' 'NF == 0 || /^You have no keys/ { exit } NF >= 6 { found = 1 } END { exit !found }' "$1" || echo "$1 shows no key: the none case proves nothing without a non-empty list beside it"
     ! grep -qF 'You have no keys' "$1" || echo "$1 says there are no keys"
 }
 # cli_confirm_problems TRANSCRIPT EVENTS: the confirmation question (it says the key cannot be recovered) is in the transcript, and the agent had logged no request when the
