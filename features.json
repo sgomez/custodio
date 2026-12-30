@@ -110,7 +110,7 @@
         "F236"
       ],
       "verify": "just quick && cargo test -p custodio-cli --test confirm --locked && cargo test -p custodio-cli --test help --locked && just mutants-diff F238",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F239",
