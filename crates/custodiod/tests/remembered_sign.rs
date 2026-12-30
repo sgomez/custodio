@@ -111,6 +111,7 @@ impl Drop for Other {
 }
 
 struct Rig {
+    sink: Arc<MemorySink>,
     who: Who,
     f: Fixture,
     clock: Manual,
@@ -118,6 +119,15 @@ struct Rig {
 }
 
 async fn start(policy: Policy) -> Result<Rig, Box<dyn std::error::Error>> {
+    let sink = Arc::new(MemorySink::default());
+    start_with(policy, sink.clone(), sink).await
+}
+
+async fn start_with(
+    policy: Policy,
+    sink: Arc<dyn custodiod::audit::AuditSink>,
+    seen: Arc<MemorySink>,
+) -> Result<Rig, Box<dyn std::error::Error>> {
     let clock = Manual(Arc::new(AtomicU64::new(1_000_000)));
     let remembered = Remembered::with_clock(Arc::new(clock.clone()));
     let who = Who(Arc::new(Mutex::new(std::process::id())));
@@ -125,7 +135,7 @@ async fn start(policy: Policy) -> Result<Rig, Box<dyn std::error::Error>> {
     let f = Fixture::start_remembering(
         Answer::Yes,
         move |_: &Connection| creds,
-        Arc::new(MemorySink::default()),
+        sink,
         None,
         (None, None),
         Some(remembered.clone()),
@@ -136,6 +146,7 @@ async fn start(policy: Policy) -> Result<Rig, Box<dyn std::error::Error>> {
     f.store.set_policy(uid(), "k", policy)?;
     f.store.set_policy(uid(), "other", policy)?;
     Ok(Rig {
+        sink: seen,
         who,
         f,
         clock,
@@ -603,3 +614,76 @@ fn a_held_dialog_delays_no_other_key_and_a_waiting_call_ends_with_its_process() 
 
 #[path = "remembered_sign/socket.rs"]
 mod socket;
+
+#[test]
+fn only_the_signatures_made_without_asking_are_marked() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        for _ in 0..3 {
+            rig.sign_on_new_connection("k").await?;
+        }
+        let marks: Vec<_> = rig.sink.entries().iter().map(|e| e.remembered()).collect();
+        assert_eq!(marks, [false, true, true]);
+        let fields = rig.sink.entries()[1].fields();
+        let marked = |name: &str| fields.iter().filter(|(n, _)| *n == name).count();
+        assert_eq!(marked("CUSTODIO_REMEMBERED"), 1);
+        assert!(fields.contains(&("CUSTODIO_REMEMBERED", "yes".to_owned())));
+        assert!(fields.contains(&("CUSTODIO_OPERATION", "sign".to_owned())));
+        assert!(fields.contains(&("CUSTODIO_OUTCOME", "signed".to_owned())));
+        let first = rig.sink.entries()[0].fields();
+        assert!(first.iter().all(|(n, _)| *n != "CUSTODIO_REMEMBERED"));
+        Ok(())
+    })
+}
+
+#[test]
+fn an_entry_that_cannot_be_recorded_refuses_the_call_and_the_attempt_stays_counted() -> TestResult {
+    zbus::block_on(async {
+        let rig = start_with(
+            Policy::Fifteen,
+            Arc::new(custodiod::audit::FailingSink),
+            Arc::new(MemorySink::default()),
+        )
+        .await?;
+        let refused = "com.rfirma.Custodio1.Error.AuditUnavailable";
+        assert_eq!(rig.sign_on_new_connection("k").await, Err(refused.into()));
+        // The approval was given and counted: the next call does not ask, and is refused the same way.
+        assert_eq!(rig.sign_on_new_connection("k").await, Err(refused.into()));
+        assert_eq!(rig.questions(), 1);
+        Ok(())
+    })
+}
+
+#[test]
+fn the_dialog_of_a_fifteen_second_key_says_it_is_remembered() -> TestResult {
+    zbus::block_on(async {
+        let always = start(Policy::Always).await?;
+        always.sign_on_new_connection("k").await?;
+        let fifteen = start(Policy::Fifteen).await?;
+        fifteen.sign_on_new_connection("k").await?;
+        let take = |r: &Rig| {
+            r.f.details
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        };
+        let (a, b) = (take(&always), take(&fifteen));
+        let (a, b) = (&a[0], &b[0]);
+        let program = custodiod::dialog::message::Program::Unknown;
+        let key = || custodiod::dialog::clean::key_id("k");
+        let wire =
+            |d: custodiod::dialog::message::Details| -> std::collections::HashMap<String, String> {
+                d.0.iter()
+                    .map(|(k, v)| ((*k).to_owned(), v.clone()))
+                    .collect()
+            };
+        use custodiod::dialog::message::{Operation, details};
+        assert_eq!(a, &wire(details(&program, &Operation::Sign(key()))));
+        assert_eq!(
+            b,
+            &wire(details(&program, &Operation::SignRemembered(key())))
+        );
+        assert_ne!(a, b);
+        Ok(())
+    })
+}
