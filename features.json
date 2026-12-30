@@ -48,7 +48,7 @@
         "F231"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^dialog_details::/)' && just api-contract && just mutants-diff F232",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F233",
