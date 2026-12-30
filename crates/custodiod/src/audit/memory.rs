@@ -5,6 +5,7 @@ use std::sync::{Mutex, PoisonError};
 
 use super::{AuditError, AuditSink, Entry, OperationEntry};
 use crate::storage::StateStorage;
+use crate::store::PolicyFault;
 
 /// Stores every entry it is given.
 #[derive(Debug, Default)]
@@ -12,6 +13,7 @@ pub struct MemorySink {
     entries: Mutex<Vec<Entry>>,
     operations: Mutex<Vec<OperationEntry>>,
     storage: Mutex<Vec<StateStorage>>,
+    policy_fallbacks: Mutex<Vec<(u32, String, PolicyFault)>>,
 }
 
 impl MemorySink {
@@ -47,7 +49,31 @@ impl MemorySink {
     }
 }
 
+impl MemorySink {
+    /// The policy fallbacks recorded so far, in order: owner, key id and why.
+    #[must_use]
+    pub fn policy_fallbacks(&self) -> Vec<(u32, String, PolicyFault)> {
+        self.policy_fallbacks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
 impl AuditSink for MemorySink {
+    fn record_policy_fallback(
+        &self,
+        owner: u32,
+        key_id: &str,
+        fault: PolicyFault,
+    ) -> Result<(), AuditError> {
+        self.policy_fallbacks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((owner, key_id.to_owned(), fault));
+        Ok(())
+    }
+
     fn record_state_storage(&self, storage: StateStorage) -> Result<(), AuditError> {
         self.storage
             .lock()

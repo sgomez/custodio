@@ -58,6 +58,19 @@ impl AuditSink for JournalSink {
     fn record_state_storage(&self, storage: StateStorage) -> Result<(), AuditError> {
         send_fields(&self.path, self.max, &super::storage::fields(storage))
     }
+
+    fn record_policy_fallback(
+        &self,
+        owner: u32,
+        key_id: &str,
+        fault: crate::store::PolicyFault,
+    ) -> Result<(), AuditError> {
+        send_fields(
+            &self.path,
+            self.max,
+            &super::policy::fields(owner, key_id, fault),
+        )
+    }
 }
 
 fn io_err(e: &io::Error) -> AuditError {

@@ -63,6 +63,9 @@ impl Session {
             Err(StoreError::NotFound) => return Err(ServiceError::NoSuchKey),
             other => other.map_err(|e| ServiceError::from(&e)),
         };
+        if let Ok(record) = &key {
+            crate::audit::report_policy_fallback(signing.sink.as_ref(), record);
+        }
         let kind = key.as_ref().ok().map(crate::store::Record::kind);
         let (outcome, result) = match self.authorize(signing, &request.id).await {
             Ok(()) => {

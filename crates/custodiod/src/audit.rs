@@ -130,27 +130,34 @@
 //! ```
 
 mod cause;
+mod error;
 mod journal;
 mod memory;
 mod operation;
+mod policy;
 mod storage;
 mod transport;
 mod wire;
 
 use std::fmt;
-use std::io;
 
 use crate::app_id::{AppId, AppIdOutcome};
 use crate::sign::{Mechanism, PssHash};
 use crate::storage::StateStorage;
-use crate::store::{Kind as StorageKind, valid_key_id};
+use crate::store::{Kind as StorageKind, PolicyFault, valid_key_id};
 
 pub use cause::{ImportCause, SignCause};
+pub use error::AuditError;
 pub use journal::{DEFAULT_JOURNAL_SOCKET, JournalSink, MAX_DATAGRAM};
 pub use memory::{FailingSink, MemorySink};
 pub use operation::{
     AuditKeyType, DELETE_MESSAGE_ID, DeleteOutcome, IMPORT_MESSAGE_ID, ImportOutcome, Operation,
     OperationEntry, PURGE_MESSAGE_ID, PurgeOutcome, REPLACE_CERTIFICATE_MESSAGE_ID, ReplaceOutcome,
+};
+#[cfg(test)]
+pub(crate) use policy::fields as policy_entry_fields;
+pub use policy::{
+    POLICY_FALLBACK_MESSAGE_ID, POLICY_FAULT_FIELD, report as report_policy_fallback,
 };
 pub use storage::{STATE_STORAGE_FIELD, STATE_STORAGE_MESSAGE_ID};
 pub(crate) use transport::push_transport;
@@ -199,32 +206,22 @@ pub trait AuditSink: Send + Sync {
     fn record_state_storage(&self, _storage: StateStorage) -> Result<(), AuditError> {
         Ok(())
     }
-}
 
-/// Why an entry was not recorded. Carries no path and no entry content.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuditError {
-    /// The socket refused, was missing, was full or failed otherwise.
-    Io(io::ErrorKind),
-    /// The encoded entry is larger than the sink allows.
-    TooLarge,
-    /// The datagram was sent only in part.
-    ShortSend { sent: usize, expected: usize },
-}
-
-impl fmt::Display for AuditError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(kind) => write!(f, "audit entry not recorded: {kind}"),
-            Self::TooLarge => f.write_str("audit entry too large"),
-            Self::ShortSend { sent, expected } => {
-                write!(f, "audit entry sent partially: {sent} of {expected} bytes")
-            }
-        }
+    /// Records that the stored policy of a key was unknown or unreadable and read as `always`; the
+    /// default drops it.
+    ///
+    /// # Errors
+    ///
+    /// [`AuditError`], as for [`Self::record`].
+    fn record_policy_fallback(
+        &self,
+        _owner: u32,
+        _key_id: &str,
+        _fault: PolicyFault,
+    ) -> Result<(), AuditError> {
+        Ok(())
     }
 }
-
-impl std::error::Error for AuditError {}
 
 /// What happened to a signing request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

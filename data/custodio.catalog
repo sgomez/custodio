@@ -200,3 +200,23 @@ Custodio checked, when it started, whether its state directory is on an encrypte
 
 `PRIORITY` is 6 for encrypted and 4 otherwise. `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry. There is no caller, key or operation.
 To trust an entry, match the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+
+-- a99eaaba746a475bbb41680f4a5b3ed2 en
+Subject: Custodio key policy could not be used
+Defined-By: custodio
+
+Custodio read a key whose stored confirmation policy is not one it knows (`CUSTODIO_POLICY_FAULT` is unknown) or is not a policy at all (unreadable). The key was read as always, which asks the owner at every signature, and it stays usable. The policy is never read as a longer approval. The entry repeats on every signature with that key until the policy is set again or the key is replaced by an import.
+
+`MESSAGE` says what happened, for which owner and with which key. `CUSTODIO_OWNER_UID` is the user id that owns the key and `CUSTODIO_KEY_ID` is the key. `PRIORITY` is 4.
+`SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry. There is no caller and no operation.
+To trust an entry, match the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+
+-- a99eaaba746a475bbb41680f4a5b3ed2
+Subject: Custodio key policy could not be used
+Defined-By: custodio
+
+Custodio read a key whose stored confirmation policy is not one it knows (`CUSTODIO_POLICY_FAULT` is unknown) or is not a policy at all (unreadable). The key was read as always, which asks the owner at every signature, and it stays usable. The policy is never read as a longer approval. The entry repeats on every signature with that key until the policy is set again or the key is replaced by an import.
+
+`MESSAGE` says what happened, for which owner and with which key. `CUSTODIO_OWNER_UID` is the user id that owns the key and `CUSTODIO_KEY_ID` is the key. `PRIORITY` is 4.
+`SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry. There is no caller and no operation.
+To trust an entry, match the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.

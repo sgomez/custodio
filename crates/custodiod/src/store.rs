@@ -19,13 +19,15 @@ mod error;
 mod files;
 mod kind;
 mod legacy;
+mod policy;
 mod record;
 
 pub use error::StoreError;
 use files::{TMP_PREFIX, remove_temp_files, removed_by_us, sync_dir, tmp_path, write_synced};
 pub use kind::Kind;
 pub use legacy::LegacyEntry;
-pub use record::{Field, MAX_RECORD, Protected, Record, RecordError};
+pub use policy::{Policy, PolicyFault};
+pub use record::{Field, MAX_FILE, MAX_RECORD, Protected, Record, RecordError};
 
 const DIR_MODE: u32 = 0o700;
 const FILE_MODE: u32 = 0o600;
@@ -277,10 +279,8 @@ impl KeyStore {
         // too large from one that is not.
         let mut bytes = Vec::new();
         (&file).rewind()?;
-        (&file)
-            .take(MAX_RECORD as u64 + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() > MAX_RECORD {
+        (&file).take(MAX_FILE as u64 + 1).read_to_end(&mut bytes)?;
+        if bytes.len() > MAX_FILE {
             return Err(StoreError::TooLarge);
         }
         let record = Record::decode(&bytes).map_err(StoreError::Record)?;

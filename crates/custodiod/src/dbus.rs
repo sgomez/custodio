@@ -312,6 +312,9 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             Err(StoreError::NotFound) => return Ok(None),
             other => other.map_err(|e| ServiceError::from(&e)),
         };
+        if let Ok(record) = &key {
+            crate::audit::report_policy_fallback(self.sink.as_ref(), record);
+        }
         let who = self.who((&pidfd, &label), caller.uid).await;
         let attempt = self
             .authorize_and_sign(sender, caller, key, request, data, &who)

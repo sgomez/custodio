@@ -15,6 +15,7 @@
 use std::fmt;
 
 use super::kind::Kind;
+use super::policy::{Policy, PolicyFault};
 use super::valid_key_id;
 use crate::creds::Sealed;
 use crate::creds::header::{self, Binding, HeaderError};
@@ -22,7 +23,10 @@ use crate::tpm::blob::{Blob, BlobError, Imported};
 
 /// What starts every record.
 pub const MAGIC: &[u8; 8] = b"CUSTODIO";
+/// The version of a record whose key is `always`: the bytes of v0.10.0.
 const VERSION: u8 = 1;
+/// The version of a record with a policy trailer.
+const VERSION_POLICY: u8 = 2;
 /// Largest certificate stored (the bound of the API).
 pub const MAX_CERTIFICATE: usize = custodio_client::MAX_CERT_LEN;
 /// Largest encrypted credential stored.
@@ -35,6 +39,11 @@ const MAX_PROTECTED: usize = MAX_CREDENTIAL;
 /// Largest record file.
 pub const MAX_RECORD: usize =
     MAGIC.len() + 2 + 4 + 1 + 64 + 4 + MAX_CERTIFICATE + 4 + MAX_PROTECTED;
+/// Largest policy trailer a version 2 record is read with (a length byte and the value); a longer one
+/// is not a policy.
+const MAX_POLICY_TRAILER: usize = 1 + 8;
+/// Largest record file: a record and the longest trailer.
+pub const MAX_FILE: usize = MAX_RECORD + MAX_POLICY_TRAILER;
 
 /// The part of a record a bound or a check names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -269,6 +278,8 @@ pub struct Record {
     kind: Kind,
     certificate: Vec<u8>,
     protected: Protected,
+    policy: Policy,
+    policy_fault: Option<PolicyFault>,
 }
 
 impl Record {
@@ -302,6 +313,8 @@ impl Record {
             kind,
             certificate: certificate.to_vec(),
             protected,
+            policy: Policy::Always,
+            policy_fault: None,
         }
     }
 
@@ -335,13 +348,36 @@ impl Record {
     /// # Errors
     /// An empty or oversized certificate.
     pub fn with_certificate(&self, certificate: &[u8]) -> Result<Self, RecordError> {
-        Self::new(
+        let mut new = Self::new(
             self.owner,
             &self.id,
             self.kind,
             certificate,
             self.protected.clone(),
-        )
+        )?;
+        new.policy = self.policy;
+        Ok(new)
+    }
+
+    /// The same record with `policy`; a fault found when it was read is gone, as the policy is now
+    /// set on purpose.
+    #[must_use]
+    pub fn with_policy(mut self, policy: Policy) -> Self {
+        self.policy = policy;
+        self.policy_fault = None;
+        self
+    }
+
+    /// The policy of the key; `Always` when none is stored or the stored one cannot be used.
+    #[must_use]
+    pub fn policy(&self) -> Policy {
+        self.policy
+    }
+
+    /// Why the stored policy was not used, when the record held one that is not `15s`.
+    #[must_use]
+    pub fn policy_fault(&self) -> Option<PolicyFault> {
+        self.policy_fault
     }
 
     #[must_use]
@@ -379,7 +415,11 @@ impl Record {
         let mut out =
             Vec::with_capacity(MAX_RECORD.min(64 + self.certificate.len() + protected.len()));
         out.extend_from_slice(MAGIC);
-        out.push(VERSION);
+        out.push(if self.policy == Policy::Always {
+            VERSION
+        } else {
+            VERSION_POLICY
+        });
         out.push(self.kind.tag());
         out.extend_from_slice(&self.owner.to_be_bytes());
         // The id is at most 64 bytes (checked above).
@@ -389,6 +429,9 @@ impl Record {
             // Both are bounded under 4 GiB (checked above).
             out.extend_from_slice(&u32::try_from(part.len()).unwrap_or(u32::MAX).to_be_bytes());
             out.extend_from_slice(part);
+        }
+        if let Some(trailer) = self.policy.trailer() {
+            out.extend_from_slice(&trailer);
         }
         Ok(out)
     }
@@ -400,7 +443,7 @@ impl Record {
     /// against what is left before anything is taken, so a field of `u32::MAX` on a short input
     /// allocates nothing.
     pub fn decode(bytes: &[u8]) -> Result<Self, RecordError> {
-        if bytes.len() > MAX_RECORD {
+        if bytes.len() > MAX_FILE {
             return Err(RecordError::Oversized(Field::Record));
         }
         let mut reader = Reader(bytes);
@@ -412,7 +455,7 @@ impl Record {
             return Err(RecordError::BadMagic);
         }
         let version = reader.u8()?;
-        if version != VERSION {
+        if version != VERSION && version != VERSION_POLICY {
             return Err(RecordError::UnknownVersion(version));
         }
         let tag = reader.u8()?;
@@ -425,11 +468,21 @@ impl Record {
         let id = std::str::from_utf8(reader.take(id_len)?).map_err(|_| RecordError::BadId)?;
         let certificate = reader.sized(MAX_CERTIFICATE, Field::Certificate)?;
         let protected = reader.sized(MAX_PROTECTED, Field::Protected)?;
+        let (policy, policy_fault) = if version == VERSION_POLICY {
+            let parsed = Policy::from_trailer(reader.0);
+            reader.0 = &[];
+            parsed
+        } else {
+            (Policy::Always, None)
+        };
         if !reader.0.is_empty() {
             return Err(RecordError::Trailing);
         }
         let protected = Protected::decode(kind, protected)?;
-        Self::new(owner, id, kind, certificate, protected)
+        let mut record = Self::new(owner, id, kind, certificate, protected)?;
+        record.policy = policy;
+        record.policy_fault = policy_fault;
+        Ok(record)
     }
 }
 

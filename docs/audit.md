@@ -27,6 +27,7 @@ The text of `MESSAGE` is for people; parse the fields instead.
 | `replace_certificate` | `336e0b53720a735afb179ebc7f779ed6` |
 | `purge` | `8e1f5a6c0b3d4972a4c6d58f31b7e902` |
 | state directory storage (start-up) | `5b0d7a2e91c34f68b3e4a7d1c09f2e86` |
+| key policy could not be used | `a99eaaba746a475bbb41680f4a5b3ed2` |
 
 A journal catalog (`/usr/lib/systemd/catalog/custodio.catalog`, shipped by the package) explains each in
 `journalctl -x`. Entries written before `CUSTODIO_OPERATION` existed are signing entries without it; the
@@ -40,6 +41,20 @@ At start, after the purge and before the service takes its bus name, `custodiod`
 `SYSLOG_IDENTIFIER` is `custodiod`. It has no caller, key or operation field. If the entry cannot be submitted the
 service logs that on standard error and still starts; the bus method still answers. Query it with
 `journalctl _SYSTEMD_UNIT=custodio.service MESSAGE_ID=5b0d7a2e91c34f68b3e4a7d1c09f2e86`.
+
+## Key policy that could not be used
+
+Each key has a confirmation policy, `always` or `15s`, stored with its record. A key with no policy, or written by an
+earlier version, is `always`. If the stored policy is not one this build knows (`CUSTODIO_POLICY_FAULT` is `unknown`) or
+is not a policy at all (`unreadable`), the key is read as `always` and stays usable: it is never read as `15s`. The
+service writes one entry with `MESSAGE_ID=a99eaaba746a475bbb41680f4a5b3ed2`, `PRIORITY` `4`, `SYSLOG_IDENTIFIER`
+`custodiod`, `CUSTODIO_OWNER_UID`, `CUSTODIO_KEY_ID` and `CUSTODIO_POLICY_FAULT`. It has no caller or operation field. The
+entry repeats on every `Sign` with the same broken key, because the key is read again each time. If it cannot be
+submitted the service logs that on standard error and goes on. Query it with:
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service MESSAGE_ID=a99eaaba746a475bbb41680f4a5b3ed2
+```
 
 ## Fields
 
