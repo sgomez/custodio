@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Runs as root inside the systemd container, the same on every target: installs the package (/e2e-target/install.sh), starts the real service,
 # imports a key, and runs user.sh in a logind session of an ordinary user. Prints the record (the target's probe.sh) and one E2E-CASE line per case (report.sh).
-# Usage: guest.sh TARGET [oldpath|m3]: "m3" (F142) installs the M3 build, then this tree's package over it; "oldpath" (F61) installs the old-path fixture (/pkg-oldpath)
-# and reports the upgrade-oldpath-* cases only; a target with a no-oldpath marker skips them.
+# Usage: guest.sh TARGET [oldpath|m3]: "m3" (F142) installs the M3 build, then this tree's package over it; "oldpath" (F61) installs the old-path fixture
+# (/pkg-oldpath) and reports the upgrade-oldpath-* cases only; a target with a no-oldpath marker skips them.
 # Each step prints `E2E-PHASE NAME SECONDS`.
 # F160: with E2E_VM=1 (e2e/vm/run.sh) apt installed the package and the TPM is the VM's own: no install, tpm_setup, swtpm or drop-in;
-# the VM-only cases (e2e/vm/judge.sh) are judged at the end. E2E_TPM says what the cases expect. E2E_DIR (default /e2e) holds select.sh, report.sh, the VM files.
-# With E2E_SELECT (F63, `just e2e-cases`) only those cases are reported, and a step no selected case needs is not run (select.sh); setup always runs.
+# the VM-only cases (e2e/vm/judge.sh) are judged at the end. E2E_TPM says what the cases expect. E2E_DIR (/e2e) holds select.sh, report.sh, the VM files.
+# With E2E_SELECT (F63, `just e2e-cases`) only those cases are reported and a step no selected case needs is skipped (select.sh); setup always runs.
 set -euo pipefail
 mode=${2:-main}
 E2E_DIR=${E2E_DIR:-/e2e}
@@ -252,8 +252,7 @@ if phase_runs sign; then
 fi
 phase_done sign
 
-# The no-plaintext cases (F135): alice imports an RSA 2048 and a P-256 key; after each import scripts/check-no-plaintext.sh searches the state directory
-# for the key in every encoding. Every TPM mode; both keys are deleted afterwards.
+# The no-plaintext cases (F135): alice imports an RSA and a P-256 key; scripts/check-no-plaintext.sh searches the state directory for each. Every TPM mode.
 if phase_runs noplain; then
     WORK=$work E2E_VM=$vm E2E_TPM=$tpm_mode bash /e2e/noplain-run.sh || fail "noplain-run.sh failed"
 fi
@@ -285,8 +284,8 @@ if phase_runs fallback; then
 fi
 phase_done fallback
 
-# The tpmfail cases (F139): with a failing TPM (unopenable, a TPM error) and with the credential service down, the import fails with the documented error, stores nothing,
-# leaves one journal entry and puts the key in no weaker kind. Only in swtpm (the cases change the TPM of the run themselves and restore it). After fallback and before the upgrade;
+# The tpmfail cases (F139): with a failing TPM or the credential service down, the import fails with the documented error, stores nothing,
+# leaves one journal entry and puts the key in no weaker kind. Only in swtpm (the cases change the TPM themselves and restore it). After fallback, before the upgrade;
 # the TPM drop-in, the credential socket and the service are put back, and the keys it imports are deleted.
 if phase_runs tpmfail; then
     WORK=$work E2E_TPM=$tpm_mode bash /e2e/tpmfail-run.sh || fail "tpmfail-run.sh failed"
@@ -317,12 +316,12 @@ if [ -z "$vm" ] && phase_runs fingerprint; then
 fi
 phase_done fingerprint
 
-# The doctor cases (F204): containers only, after fingerprint.
+# F204 doctor, F221 flatpak, F233 dialog: containers only, in this order.
 if [ -z "$vm" ] && phase_runs doctor; then WORK=$work bash /e2e/doctor-run.sh || fail "doctor-run.sh failed"; fi
 phase_done doctor
-if [ -z "$vm" ] && phase_runs flatpak; then WORK=$work bash /e2e/flatpak-run.sh || fail "flatpak-run.sh failed"; fi # F221
+if [ -z "$vm" ] && phase_runs flatpak; then WORK=$work bash /e2e/flatpak-run.sh || fail "flatpak-run.sh failed"; fi
 phase_done flatpak
-if [ -z "$vm" ] && phase_runs dialog; then WORK=$work bash /e2e/dialog-run.sh || fail "dialog-run.sh failed"; fi # F233
+if [ -z "$vm" ] && phase_runs dialog; then WORK=$work bash /e2e/dialog-run.sh || fail "dialog-run.sh failed"; fi
 phase_done dialog
 
 # F214 (containers only): the unit settings, the service limit and flag.

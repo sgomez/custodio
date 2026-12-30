@@ -8,6 +8,7 @@ import os
 import pty
 import re
 import select
+import termios
 import signal
 import sys
 import time
@@ -70,6 +71,11 @@ def main():
                 break
             out += chunk
             if not typed and comm and re.search(rb"Password: $", bytes(out)):
+                # the agent clears ECHO after it prints the prompt: a password typed before that is echoed and lost
+                for _ in range(100):
+                    if not termios.tcgetattr(fd)[3] & termios.ECHO:
+                        break
+                    time.sleep(0.02)
                 os.write(fd, password + b"\n")
                 typed = True
     if rc is None:

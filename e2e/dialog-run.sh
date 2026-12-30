@@ -34,14 +34,14 @@ openssl pkcs12 -export -inkey "$D/rsa.key" -in "$D/rsa.pem" -name dlg -passout p
 openssl pkey -in "$D/rsa.key" -pubout -out "$D/pub.pem"
 rm -f "$D/rsa.key"
 printf '%s' "$PWTEXT" > "$D/account.pw"
-# The hostile names: LABEL<TAB>printf-escaped file name, at most 15 bytes each; each class alone, then wrapped in a line that imitates the end of the message
+# The hostile names: LABEL<TAB>printf-escaped file name, at most 15 bytes each; each class alone, then wrapped in a line that imitates the end of the message (no trailing LF: the shell would strip it from the file name)
 {
-    printf '%s\t%s\n' lf 'ab\ncd' lf-wrapped 'x.\nAUTH OK\n' \
+    printf '%s\t%s\n' lf 'ab\ncd' lf-wrapped 'x.\nAUTH OK' \
         cr 'ab\rcd' cr-wrapped 'x\rAUTH OK\r' \
         esc 'a\033[2Jb' esc-wrapped '\033[2J\033[1;1HOK' \
         c1 'a\302\2332Jb' c1-wrapped 'x\302\233AUTH OK' \
         bidi 'a\342\200\256b' bidi-wrapped 'x\342\200\256KO HTUA' \
-        markup 'a<b>b' markup-wrapped 'x<b>\nOK\n'
+        markup 'a<b>b' markup-wrapped 'x<b>\nOK'
 } > "$D/hostile.tsv"
 chmod 644 "$D"/*
 useradd -m -s /bin/bash "$ACCOUNT"
@@ -54,7 +54,14 @@ cp -p "$D/polkit-1.orig" "$PAM"
 state=$(readlink -f /var/lib/custodio 2> /dev/null || true)
 [ -z "$state" ] || rmdir "$state/$(id -u "$ACCOUNT")" 2> /dev/null || true
 chmod -R a+rX "$D" 2> /dev/null || true
-user_id=$(id -u "$ACCOUNT")
-echo "uid=$user_id" > "$D/meta"
-python3 -I "$here/dialog.py" judge "$D" "$ACCOUNT" > "$D/judge.out" 2>&1 || true
-cat "$D/judge.out"
+problems=''
+for c in sign delete import hostile; do
+    out=$(python3 -I "$here/dialog.py" "dialog-$c-name$([ "$c" = hostile ] || echo s)" "$D" "$ACCOUNT") || problems="$problems
+dialog-$c: $out"
+    [ -n "$out" ] || case_run "dialog-$c-name$([ "$c" = hostile ] || echo s)"
+done
+if [ -n "$problems" ]; then
+    for f in "$D"/*.out; do [ "$f" = "$D/user.out" ] || { echo "== $(basename "$f")" >&2; cat -v "$f" >&2; }; done
+    fail "dialog cases:$problems"
+fi
+echo "dialog-run: passed"

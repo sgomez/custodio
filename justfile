@@ -213,6 +213,7 @@ test-scripts:
     scripts/test-e2e-tpmslots.sh
     scripts/test-e2e-fingerprint.sh
     scripts/test-e2e-doctor.sh
+    scripts/test-e2e-dialog.sh
     scripts/test-e2e-flatpak.sh
     scripts/test-e2e-journalkind.sh
     scripts/test-e2e-upgradekinds.sh

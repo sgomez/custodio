@@ -29,12 +29,12 @@ Rules:
 - [F21](findings/F21.md) — SoftHSMv2 multi-part signing: raw mechanisms reject `C_SignUpdate`/`C_SignFinal` with `CKR_OPERATION_NOT_INITIALIZED`; Custodio keeps `CKR_OPERATION_ACTIVE` for `C_Sign` after update.
 - [F28](findings/F28.md) — pkcs11-tool login and sign flow: input > 1024 bytes goes multi-part, and a denied one-shot composed sign retries multi-part (polkit asked twice); deny tests sign > 1024 bytes.
 - [F30](findings/F30.md) — M1 open questions: no signing client sends `CKU_SO` (keep `CKR_SESSION_READ_ONLY_EXISTS`); caller detail only from bus/pidfd, never `/proc`; refused calls: aggregate.
-- [F33](findings/F33.md) — acceptance 11 (rFirma 0.17.0, ubuntu2604): RSA main window and P-256 site flow pass; P-256 main window fails because rFirma hard-codes SHA256withRSA.
+- [F33](findings/F33.md) — acceptance 11 (rFirma 0.17.0, ubuntu2604): RSA and P-256 site flow pass; P-256 main window fails (rFirma hard-codes SHA256withRSA).
 - [F34](findings/F34.md) — acceptance 12 (LibreOffice, ubuntu2604): RSA and P-256 pass with a dedicated NSS db and CA trusted `C,C,C`; no PIN dialog, only polkit's.
-- [F35](findings/F35.md) — acceptance 13 (journal audit after F33/F34): pass; one entry per action, a refused mechanism leaves no entry, `-o verbose` shows the four `CUSTODIO_*` fields.
+- [F35](findings/F35.md) — acceptance 13 (journal audit after F33/F34): pass; one entry per action, a refused mechanism none; `-o verbose` shows the four `CUSTODIO_*` fields.
 - [F36](findings/F36.md) — nfpm 2.48 names and dependencies: Arch needs version `X_rc.N` with empty prerelease; rpm depends on `dbus` (not `dbus-daemon`); deb `dbus-system-bus`.
 - [F37](findings/F37.md) — glibc ceiling: 2.39 (Ubuntu 24.04, Alma 10); shipped ELFs need at most `GLIBC_2.34`; rpm lists no directories, deb/Arch list parents `0755 root root`.
-- [F38](findings/F38.md) — package linters: lintian 2.122.0, rpmlint 2.8.0 (Fedora container only), namcap 3.6.0 (Arch container only); remaining findings are listed literally in `packaging/lint/*.txt`.
+- [F38](findings/F38.md) — package linters: lintian 2.122.0, rpmlint 2.8.0 (Fedora container only), namcap 3.6.0 (Arch container only); remaining findings listed in `packaging/lint/*.txt`.
 - [F41](findings/F41.md) — polkit 124 and `ProcessFD`: polkit 124 (and Ubuntu's 124-2ubuntu1.24.04.4) takes the pidfd from `ProcessFD`; without the key it falls back to an unpinned PID.
 - [F42](findings/F42.md) — failing pre-install scripts: dpkg and rpm abort the install; pacman does not, only an alpm PreTransaction hook with `AbortOnFail` can (and not on first install).
 - [F44](findings/F44.md) — rpm scriptlets and rpm-ostree: measured `rpm -U` order and `$1`; nfpm cannot write `Requires(pre)`; rpm-ostree never runs removal scriptlets (deviation).
@@ -103,14 +103,14 @@ Rules:
 - [F188](findings/F188.md) — M6 acceptance 19 (Firefox snap rev 8763, ubuntu2604): TLS client auth passes with RSA 2048 and P-256; two dialogs per page load (page and favicon connections).
 - [F189](findings/F189.md) — storage classifier flip (`252:0`): not reproduced; the kernel exposes the whole LVM chain before any mount, so `unknown` is kept with an exposed reason (route 2), F180 rules stand.
 - [F190](findings/F190.md) — journald storage without root: last valid `Storage=` of the main file + drop-ins (/etc, /run, /usr/local/lib, /usr/lib), `auto` needs `stat /var/log/journal`, 259+ defaults to persistent, `/run/log/journal` proves nothing.
-- [F191](findings/F191.md) — completion locations and key ids: bash/fish dirs shared by all formats, zsh differs (.deb `vendor-completions`, .rpm/Arch `site-functions`, parity exception); `custodio __key-ids` with a 2 s timeout inside `custodio`, no polkit.
+- [F191](findings/F191.md) — completion dirs: bash/fish shared by all formats, zsh differs (.deb `vendor-completions`, .rpm/Arch `site-functions`); `custodio __key-ids`: 2 s timeout, no polkit.
 - [F195](findings/F195.md) — import failures: a MAC-bearing unusable file with a wrong password gives the same `MAC tag mismatch` as a good one; (b) cannot be told there.
 - [F199](findings/F199.md) — fprintd packages, module paths and the ctypes PAM client per family; Debian's fprintd profile is off by default
 - [F200](findings/F200.md) — VM fingerprint group (Ubuntu 26.04, polkit 127, fprintd 1.94.5): pkexec fails under su so pkttyagent+pkcheck; text agent asks the password once; timeout reports `no-match`; journal key field `CUSTODIO_KEY_ID`.
 - [F201](findings/F201.md) — double prompt, switch + override on Ubuntu 26.04: matching finger prompts once, a wrong finger or no touch twice (B 20 s) or four times/40 s (Omarchy-style file); doctor warns on both fprintd lines.
 - [F224](findings/F224.md) — VM fingerprint flake: harness races (password flushed by the reader, scan before the socket accepts), fixed by retyping and retrying; no product cause.
-- [F225](findings/F225.md) — M8 acceptance 7 on Fedora 44: pass. A Flatpak Firefox leaves `lock` -> `IP:+2` on every exit and pid 2 is always alive on the host, so `.parentlock` decides there; GNOME's polkit dialog names no program.
+- [F225](findings/F225.md) — M8 acceptance 7 on Fedora 44: pass. A Flatpak Firefox leaves `lock` -> `IP:+2` and pid 2 is always alive, so `.parentlock` decides; GNOME's dialog names no program.
 - [F226](findings/F226.md) — M8 acceptance 8 on Bazzite: pass. `enable` leaves an empty NSS database in a profile never opened; `modutil` comes and goes with the package, so the final checks compare `pkcs11.txt`.
 - [F227](findings/F227.md) — M8 acceptance 9, the documents: `ListKeys` asks polkit nothing and leaves no entry, from the Flatpak too; the documents and the spec said otherwise.
 - [F228](findings/F228.md) — polkit message: details work for the owner (polkit 125–128); unescaped, so the set bars `< > & $`; bound 64, U+200B every 20; batch max 8.
-- [F233](findings/F233.md) — under `ProtectProc=invisible` the service cannot read another user's `/proc/<pid>/comm`: every native caller shows as "An unknown program"; polkitd asks the agent registered for the requesting process.
+- [F233](findings/F233.md) — `ProtectProc=invisible` hides other users' `comm`: native callers read "unknown"; polkitd asks the agent of the requesting process.
