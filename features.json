@@ -100,7 +100,7 @@
         "F236"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^remembered_sign::/)' && just api-contract && scripts/test-e2e-catalog.sh && just fixture-seams && just mutants-diff F237",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F238",
