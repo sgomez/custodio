@@ -317,14 +317,10 @@ fi
 phase_done fingerprint
 
 # F204 doctor, F221 flatpak, F233 dialog, F239 confirm: containers only, in this order.
-if [ -z "$vm" ] && phase_runs doctor; then WORK=$work bash /e2e/doctor-run.sh || fail "doctor-run.sh failed"; fi
-phase_done doctor
-if [ -z "$vm" ] && phase_runs flatpak; then WORK=$work bash /e2e/flatpak-run.sh || fail "flatpak-run.sh failed"; fi
-phase_done flatpak
-if [ -z "$vm" ] && phase_runs dialog; then WORK=$work bash /e2e/dialog-run.sh || fail "dialog-run.sh failed"; fi
-phase_done dialog
-if [ -z "$vm" ] && phase_runs confirm; then WORK=$work bash /e2e/confirm-run.sh || fail "confirm-run.sh failed"; fi
-phase_done confirm
+for ph in doctor flatpak dialog confirm; do
+    if [ -z "$vm" ] && phase_runs "$ph"; then WORK=$work bash "/e2e/$ph-run.sh" || fail "$ph-run.sh failed"; fi
+    phase_done "$ph"
+done
 
 # F214 (containers only): the unit settings, the service limit and flag.
 if [ -z "$vm" ] && phase_runs memory; then WORK=$work bash /e2e/memory-run.sh || fail "memory-run.sh failed"; fi
