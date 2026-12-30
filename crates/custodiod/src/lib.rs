@@ -14,6 +14,7 @@ pub mod audit;
 pub mod credentials;
 pub mod creds;
 pub mod dbus;
+pub mod dialog;
 pub mod error;
 pub mod import;
 mod offload;

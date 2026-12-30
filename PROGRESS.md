@@ -32,3 +32,9 @@ with an empty context.
   dialog text only. Allowed set, bound 64 and `Maximum: 8` confirmed.
 - Not done / known issues: KDE not seen on Bazzite (the lab's is GNOME); batch maximum not measured on a hardware TPM.
 - Next session should: apply the U+200B breaks where the message details are built.
+
+### 2026-12-30 — F230 — attempt 1
+- Done: `dialog::clean` (set, 64 bound, single spaces, U+200B layout) and `dialog::message` (details of 7 operations, 4 program kinds), tests, fuzz target `dialog_text` (own restatement of the F228 set; checks accepted == spec and unchanged), justfile (`mutants` files, `fuzz-smoke` list). `just quick`, lint-fuzz, fuzz-build, fuzz-smoke passed.
+- Decisions: spaces must be single, inside (docs/decisions.md). `message` does not name action ids (SignBatch and change-to-15s actions do not exist yet), so evaluator note 4 does not apply. No fuzz negative control (note 5). Kind words live in the sentence; no `program` detail for unknown.
+- Not done: `just mutants-diff F230` (next).
+- Next session should: run it and kill survivors.

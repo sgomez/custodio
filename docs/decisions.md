@@ -257,3 +257,8 @@ Format: a title and three short bullets, a couple of lines each:
 - Decision: a stream is coloured only if it and standard output are both terminals and `NO_COLOR` is unset or empty; with standard output a pipe, standard error has no colour either (`colour::enabled`).
 - Why: acceptance 10 says no escape sequence when standard output is not a terminal.
 - Rejected: deciding each stream on its own (what Design 3 alone would allow).
+
+## 2026-12-30 — Spaces in dialog values are single and inside (F230)
+- Decision: `dialog::clean` refuses a value with two spaces in a row, or a leading or trailing space.
+- Why: F228 allows "U+0020 (single spaces)"; the conservative reading, and it keeps lines from being padded or blank.
+- Rejected: accepting any run of spaces (F228 does not measure it); trimming or collapsing (never rewrite).

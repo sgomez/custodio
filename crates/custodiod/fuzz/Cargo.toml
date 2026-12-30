@@ -92,5 +92,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "dialog_text"
+path = "fuzz_targets/dialog_text.rs"
+test = false
+doc = false
+bench = false
+
 # Keep out of the main workspace: fuzz targets need nightly and sanitizer flags.
 [workspace]
