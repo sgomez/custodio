@@ -139,7 +139,7 @@ fn run_for(answers: &[Answer], action: &str) -> Result<Outcome, Box<dyn Error>> 
                 )
                 .await?;
             server.request_name("org.freedesktop.PolicyKit1").await?;
-            results.push(authorizer.authorize(&sender, action).await);
+            results.push(authorizer.authorize(&sender, action, &details()).await);
             drop(server);
         }
         let calls = calls.lock().map_err(|_| "poisoned")?.clone();
@@ -216,7 +216,7 @@ fn no_polkit_on_the_bus_is_a_refusal() -> TestResult {
         let sender = client.unique_name().ok_or("no name")?.to_string();
         Ok::<_, Box<dyn Error>>(
             PolkitAuthorizer::new(client)
-                .authorize(&sender, ACTION_ID)
+                .authorize(&sender, ACTION_ID, &details())
                 .await,
         )
     })?;
@@ -231,10 +231,15 @@ fn bad_sender_never_reaches_polkit() -> TestResult {
         let client = bus.connect().await?;
         Ok::<_, Box<dyn Error>>(
             PolkitAuthorizer::new(client)
-                .authorize("org.freedesktop.DBus", ACTION_ID)
+                .authorize("org.freedesktop.DBus", ACTION_ID, &details())
                 .await,
         )
     })?;
     assert!(matches!(result, Err(AuthError::BadSender)));
     Ok(())
+}
+
+/// No details: what these tests of the authorizer itself have always sent.
+fn details() -> custodiod::dialog::message::Details {
+    custodiod::dialog::message::Details(Vec::new())
 }

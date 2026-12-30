@@ -41,6 +41,8 @@ mod dbus;
 mod delete;
 #[path = "delete_audit.rs"]
 mod delete_audit;
+#[path = "dialog_details.rs"]
+mod dialog_details;
 #[path = "errors.rs"]
 mod errors;
 #[path = "import.rs"]

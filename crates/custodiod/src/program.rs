@@ -49,6 +49,31 @@ fn read_comm(pid: u32) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// What a label alone says: `Some` when it claims to be a snap (a name, or unknown if the claim has no usable name),
+/// `None` when it says nothing and the order goes on.
+#[must_use]
+pub fn snap_program(label: Option<&[u8]>) -> Option<Program> {
+    match label.map_or(SnapClaim::Not, snap_claim) {
+        SnapClaim::Name(name) => Some(Program::from_raw(Program::Snap, name)),
+        SnapClaim::Malformed => Some(Program::Unknown),
+        SnapClaim::Not => None,
+    }
+}
+
+/// A source for an [`Identifier`] that is only used through [`Identifier::identify_after`]: the lookup was made
+/// elsewhere, so this one says it could not determine anything.
+pub struct NoSource;
+
+impl AppIdSource for NoSource {
+    fn app_id(
+        &self,
+        _: BorrowedFd<'_>,
+        _: u32,
+    ) -> impl std::future::Future<Output = AppIdOutcome> + Send {
+        std::future::ready(AppIdOutcome::Undetermined)
+    }
+}
+
 /// Finds the program of a pinned process.
 pub struct Identifier<S> {
     source: S,
@@ -71,6 +96,17 @@ impl<S: AppIdSource> Identifier<S> {
         }
     }
 
+    /// Replaces the reader of `/proc/<pid>/comm`, so a test can give a name no process can have (over 64 bytes) or
+    /// none.
+    #[must_use]
+    pub fn with_comm_reader(
+        mut self,
+        reader: impl Fn(u32) -> Option<Vec<u8>> + Send + Sync + 'static,
+    ) -> Self {
+        self.comm_reader = Arc::new(reader);
+        self
+    }
+
     #[cfg(test)]
     fn with_parts(
         mut self,
@@ -90,12 +126,26 @@ impl<S: AppIdSource> Identifier<S> {
     /// bytes when the caller has them. Never fails: what cannot be told is [`Program::Unknown`].
     pub async fn identify(&self, pidfd: BorrowedFd<'_>, uid: u32, label: Option<&[u8]>) -> Program {
         let start = Instant::now();
-        match label.map_or(SnapClaim::Not, snap_claim) {
-            SnapClaim::Name(name) => return Program::from_raw(Program::Snap, name),
-            SnapClaim::Malformed => return Program::Unknown,
-            SnapClaim::Not => {}
+        if let Some(program) = snap_program(label) {
+            return program;
         }
-        match self.source.app_id(pidfd, uid).await {
+        let app_id = self.source.app_id(pidfd, uid).await;
+        self.identify_after(pidfd, label, app_id, start).await
+    }
+
+    /// As [`identify`](Self::identify) when the app-id lookup was already made (`app_id`) and began at `start`: the
+    /// request asks the source once, for its journal entry and for the name, and the deadline counts from `start`.
+    pub async fn identify_after(
+        &self,
+        pidfd: BorrowedFd<'_>,
+        label: Option<&[u8]>,
+        app_id: AppIdOutcome,
+        start: Instant,
+    ) -> Program {
+        if let Some(program) = snap_program(label) {
+            return program;
+        }
+        match app_id {
             AppIdOutcome::Read(id) => return Program::from_raw(Program::Flatpak, id.as_str()),
             AppIdOutcome::Undetermined => return Program::Unknown,
             AppIdOutcome::None => {}

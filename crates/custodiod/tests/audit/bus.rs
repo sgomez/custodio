@@ -81,6 +81,9 @@ impl Future for YieldNow {
     }
 }
 
+/// A replacement reader of `/proc/<pid>/comm`.
+pub type CommReader = Arc<dyn Fn(u32) -> Option<Vec<u8>> + Send + Sync>;
+
 /// How long the double holds a request for the others before it gives up.
 const HOLD_LIMIT: Duration = Duration::from_secs(10);
 
@@ -90,6 +93,8 @@ pub struct FakePolkit {
     pub asked: Arc<Mutex<Vec<String>>>,
     /// `(action id, flags)` of every request.
     pub requests: Arc<Mutex<Vec<(String, u32)>>>,
+    /// The `details` of every request, in order.
+    pub details: Arc<Mutex<Vec<HashMap<String, String>>>>,
     /// When not 0, a request is not answered until this many have arrived (or `HOLD_LIMIT` passed,
     /// then it fails), so concurrent calls are all past polkit before any of them goes on.
     pub hold: Arc<AtomicUsize>,
@@ -108,7 +113,11 @@ impl FakePolkit {
         flags: u32,
         cancellation_id: String,
     ) -> zbus::fdo::Result<(bool, bool, HashMap<String, String>)> {
-        let _ = (details, cancellation_id);
+        let _ = cancellation_id;
+        self.details
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(details);
         self.requests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -167,6 +176,9 @@ pub struct Fixture {
     // Used by `tests/import_audit.rs`, which includes this file.
     #[allow(dead_code)]
     pub hold: Arc<AtomicUsize>,
+    // Read by `tests/dialog_details.rs`.
+    #[allow(dead_code)]
+    pub details: Arc<Mutex<Vec<HashMap<String, String>>>>,
     #[allow(dead_code)]
     pub hook: Arc<Mutex<Option<Hook>>>,
 }
@@ -224,11 +236,29 @@ impl Fixture {
     where
         C: CallerCredentials + Send + Sync + 'static,
     {
+        Self::start_all(answer, credentials, sink, decoder, (source, None)).await
+    }
+
+    /// As [`Fixture::start_full`], with a reader of `/proc/<pid>/comm` too.
+    pub async fn start_all<C>(
+        answer: Answer,
+        credentials: impl FnOnce(&Connection) -> C,
+        sink: Arc<dyn AuditSink>,
+        decoder: Option<Arc<dyn P12Decoder>>,
+        (source, comm): (
+            Option<custodiod::app_id_source::GuardedSource>,
+            Option<CommReader>,
+        ),
+    ) -> Result<Self, Box<dyn Error>>
+    where
+        C: CallerCredentials + Send + Sync + 'static,
+    {
         let bus = Bus::start()?;
         let answer = Arc::new(Mutex::new(answer));
         let asked = Arc::new(Mutex::new(Vec::new()));
         let requests = Arc::new(Mutex::new(Vec::new()));
         let hold = Arc::new(AtomicUsize::new(0));
+        let details = Arc::new(Mutex::new(Vec::new()));
         let hook = Arc::new(Mutex::new(None));
         let polkit = bus.connect().await?;
         polkit
@@ -239,6 +269,7 @@ impl Fixture {
                     answer: answer.clone(),
                     asked: asked.clone(),
                     requests: requests.clone(),
+                    details: details.clone(),
                     hold: hold.clone(),
                     hook: hook.clone(),
                 },
@@ -264,6 +295,9 @@ impl Fixture {
         if let Some(source) = source {
             object = object.with_guarded_app_id_source(source);
         }
+        if let Some(comm) = comm {
+            object = object.with_comm_reader(move |pid| comm(pid));
+        }
         service.object_server().at(OBJECT_PATH, object).await?;
         service.request_name(BUS_NAME).await?;
         let client = bus.connect().await?;
@@ -277,6 +311,7 @@ impl Fixture {
             answer,
             asked,
             requests,
+            details,
             hold,
             hook,
         })

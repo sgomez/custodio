@@ -8,6 +8,7 @@ use x509_cert::der::Decode;
 use super::{Custodio, check_id};
 use crate::audit::{KeyId, OperationEntry, ReplaceOutcome};
 use crate::credentials::CallerCredentials;
+use crate::dialog::message::Operation;
 use crate::error::ServiceError;
 use crate::import::{
     KeyKind, blob_public_key, cert_public_key, classify, credential_name, public_key_of,
@@ -83,7 +84,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         parse_replace_request(id, certificate)?;
         let key_id = KeyId::new(id).map_err(|_| ServiceError::AuditUnavailable)?;
         let known = self.known_caller(sender).await;
-        let Some((sender, caller, pidfd)) = known else {
+        let Some((sender, caller, pidfd, label)) = known else {
             let entry = OperationEntry::replace_certificate(
                 ReplaceOutcome::AuthorizationUnavailable,
                 None,
@@ -101,8 +102,13 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             return Err(ServiceError::NoSuchKey);
         }
         self.key_of(owner, id)?;
-        let app_id = self.app_id_of(pidfd.as_ref(), owner).await;
-        let (outcome, reply, old) = match self.authorizer.authorize(sender, REPLACE_ACTION_ID).await
+        let who = self.who((&pidfd, &label), owner).await;
+        let app_id = who.app_id.clone();
+        let details = who.details(Operation::ReplaceCertificate, id);
+        let (outcome, reply, old) = match self
+            .authorizer
+            .authorize(sender, REPLACE_ACTION_ID, &details)
+            .await
         {
             Ok(()) => self.store_certificate(owner, id, certificate),
             Err(AuthError::Denied) => (

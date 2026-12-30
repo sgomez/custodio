@@ -246,3 +246,15 @@ fn errors_display() {
         "bus credentials unavailable"
     );
 }
+
+#[test]
+fn the_security_label_is_the_byte_array_or_nothing() {
+    let label = |v: OwnedVariant| HashMap::from([("LinuxSecurityLabel".to_owned(), v)]);
+    let bytes = OwnedVariant::try_from(zbus::Variant::from(b"snap.a.b (enforce)".to_vec()));
+    assert_eq!(
+        bytes.ok().map(label).and_then(|m| label_from(&m)),
+        Some(b"snap.a.b (enforce)".to_vec())
+    );
+    assert_eq!(label_from(&HashMap::new()), None);
+    assert_eq!(label_from(&label(num(7))), None);
+}

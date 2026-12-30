@@ -10,8 +10,11 @@ use crate::app_id::AppIdOutcome;
 use crate::audit::{AuditSink, Caller, Outcome, PeerLabel};
 use crate::creds::Credentials;
 use crate::dbus::{audit_parts, parse_sign_request, record_sign, sign_entry, sign_with_record};
+use crate::dialog::clean;
+use crate::dialog::message::{Operation, Program, details};
 use crate::error::ServiceError;
 use crate::polkit::{ACTION_ID, AuthError, ProcessAuthorizer, process_has_exited};
+use crate::program::snap_program;
 use crate::store::{KeyStore, StoreError};
 use crate::tpm::TpmAccess;
 
@@ -61,7 +64,7 @@ impl Session {
             other => other.map_err(|e| ServiceError::from(&e)),
         };
         let kind = key.as_ref().ok().map(crate::store::Record::kind);
-        let (outcome, result) = match self.authorize(signing).await {
+        let (outcome, result) = match self.authorize(signing, &request.id).await {
             Ok(()) => {
                 let signed = key.and_then(|record| {
                     sign_with_record(
@@ -102,13 +105,17 @@ impl Session {
 
     /// One polkit question about the peer's process. A peer that has exited is not asked about: its pidfd names
     /// nothing any more.
-    async fn authorize(&self, signing: &Signing) -> Result<(), AuthError> {
+    async fn authorize(&self, signing: &Signing, id: &str) -> Result<(), AuthError> {
         if process_has_exited(self.pidfd.as_fd()) {
             return Err(AuthError::Unavailable("the peer has exited".to_owned()));
         }
+        // The snap socket looks up no Flatpak app-id and reads no `comm`: only its label can name the caller.
+        let program =
+            snap_program(Some(self.label.as_str().as_bytes())).unwrap_or(Program::Unknown);
+        let details = details(&program, &Operation::Sign(clean::key_id(id)));
         signing
             .authorizer
-            .authorize_process(self.pidfd.as_fd(), self.uid, ACTION_ID)
+            .authorize_process(self.pidfd.as_fd(), self.uid, ACTION_ID, &details)
             .await
     }
 }

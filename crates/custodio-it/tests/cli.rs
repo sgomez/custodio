@@ -275,6 +275,7 @@ impl Authorizer for Approve {
         &self,
         _sender: &str,
         _action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         std::future::ready(Ok(()))
     }

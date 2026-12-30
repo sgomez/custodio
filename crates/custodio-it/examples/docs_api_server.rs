@@ -30,6 +30,7 @@ impl Authorizer for FilePolkit {
         &self,
         _sender: &str,
         action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         let line = format!("{action}\n");
         let recorded = OpenOptions::new()

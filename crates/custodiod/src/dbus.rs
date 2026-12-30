@@ -3,11 +3,9 @@
 //! Every `Sign` call for one of the caller's keys asks polkit and never caches the answer. Argument parsing lives in
 //! plain functions ([`parse_sign_request`], [`parse_import_request`]) so it can be fuzzed.
 
-use std::fmt;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
-use secrecy::SecretString;
 use zbus::interface;
 use zbus::message::Header;
 
@@ -16,11 +14,13 @@ use crate::app_id_source::{AppIdSource, GuardedSource};
 use crate::audit::{AuditMechanism, AuditSink, Caller, Entry, KeyId, Outcome};
 use crate::credentials::CallerCredentials;
 use crate::creds::Credentials;
+use crate::dialog::message::Operation;
 use crate::error::ServiceError;
-use crate::import::{MAX_P12_LEN, P12Decoder, RealDecoder};
+use crate::import::{P12Decoder, RealDecoder};
 use crate::offload::run_on_thread;
 use crate::polkit::{ACTION_ID, AuthError, Authorizer};
-use crate::sign::{Mechanism, PssHash};
+use crate::program::{Identifier, NoSource};
+use crate::sign::Mechanism;
 use crate::storage::Diagnosis;
 use crate::store::{KeyStore, Kind as StorageKind, Record, StoreError};
 use crate::tpm::TpmAccess;
@@ -52,139 +52,6 @@ const MAX_SIGN_DATA_LEN: usize = 1024;
 pub const MAX_SIGN_MESSAGE_LEN: usize = 4096;
 /// Largest password accepted for a `.p12`.
 const MAX_PASSWORD_LEN: usize = 1024;
-
-/// Why a request was refused before any key was touched.
-#[derive(Debug, PartialEq, Eq)]
-pub enum RequestError {
-    BadId,
-    BadMechanism,
-    BadHash,
-    BadSaltLength,
-    DataTooLarge,
-    PasswordTooLarge,
-}
-
-impl fmt::Display for RequestError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::BadId => "invalid key id",
-            Self::BadMechanism => "unsupported mechanism",
-            Self::BadHash => "unsupported or unexpected hash for the mechanism",
-            Self::BadSaltLength => "unexpected salt length for the mechanism",
-            Self::DataTooLarge => "data too large",
-            Self::PasswordTooLarge => "password too large",
-        })
-    }
-}
-
-impl std::error::Error for RequestError {}
-
-/// A checked `Sign` request.
-#[derive(Debug, PartialEq, Eq)]
-pub struct SignRequest {
-    pub id: String,
-    pub mechanism: Mechanism,
-}
-
-/// A checked `ImportP12` request.
-pub struct ImportRequest {
-    pub id: String,
-    pub password: SecretString,
-}
-
-impl fmt::Debug for ImportRequest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ImportRequest")
-            .field("id", &self.id)
-            .field("password", &"[REDACTED]")
-            .finish()
-    }
-}
-
-/// An id a client may name: valid for the store, and not one of the `-cert` entries.
-fn check_id(id: &str) -> Result<(), RequestError> {
-    let valid = !id.is_empty()
-        && id.len() <= MAX_ID_LEN
-        && !id.ends_with(CERT_SUFFIX)
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-    if valid {
-        Ok(())
-    } else {
-        Err(RequestError::BadId)
-    }
-}
-
-/// Check the argument of `DeleteKey`: the id. `delete_call` runs this same check.
-///
-/// # Errors
-/// [`RequestError::BadId`].
-pub fn parse_delete_request(id: &str) -> Result<(), RequestError> {
-    check_id(id)
-}
-
-/// Check the arguments of `Sign`.
-///
-/// `hash` and `salt_len` are only meaningful for `CKM_RSA_PKCS_PSS`; they must be 0 otherwise.
-///
-/// # Errors
-/// See [`RequestError`].
-pub fn parse_sign_request(
-    id: &str,
-    mechanism: u32,
-    hash: u32,
-    salt_len: u32,
-    data: &[u8],
-) -> Result<SignRequest, RequestError> {
-    check_id(id)?;
-    if data.len() > MAX_SIGN_DATA_LEN {
-        return Err(RequestError::DataTooLarge);
-    }
-    let mechanism = match mechanism {
-        CKM_RSA_PKCS | CKM_ECDSA if hash != 0 => return Err(RequestError::BadHash),
-        CKM_RSA_PKCS | CKM_ECDSA if salt_len != 0 => return Err(RequestError::BadSaltLength),
-        CKM_RSA_PKCS => Mechanism::RsaPkcs,
-        CKM_ECDSA => Mechanism::Ecdsa,
-        CKM_RSA_PKCS_PSS => {
-            let hash = match hash {
-                CKM_SHA256 => PssHash::Sha256,
-                CKM_SHA384 => PssHash::Sha384,
-                CKM_SHA512 => PssHash::Sha512,
-                _ => return Err(RequestError::BadHash),
-            };
-            let salt_len = usize::try_from(salt_len).map_err(|_| RequestError::BadSaltLength)?;
-            Mechanism::RsaPkcsPss { hash, salt_len }
-        }
-        _ => return Err(RequestError::BadMechanism),
-    };
-    Ok(SignRequest {
-        id: id.to_owned(),
-        mechanism,
-    })
-}
-
-/// Check the arguments of `ImportP12`. The file itself is checked by `parse_p12`.
-///
-/// # Errors
-/// See [`RequestError`].
-pub fn parse_import_request(
-    id: &str,
-    data: &[u8],
-    password: &str,
-) -> Result<ImportRequest, RequestError> {
-    check_id(id)?;
-    if data.len() > MAX_P12_LEN {
-        return Err(RequestError::DataTooLarge);
-    }
-    if password.len() > MAX_PASSWORD_LEN {
-        return Err(RequestError::PasswordTooLarge);
-    }
-    Ok(ImportRequest {
-        id: id.to_owned(),
-        password: SecretString::from(password.to_owned()),
-    })
-}
 
 /// The key id and mechanism for the audit entry of a checked request.
 pub(crate) fn audit_parts(
@@ -235,8 +102,9 @@ type Attempt = (
     Option<StorageKind>,
 );
 
-/// A caller the bus named: the sender, its credentials and the pidfd the bus pinned, if any.
-type Known<'a> = (&'a str, Caller, Option<OwnedFd>);
+/// A caller the bus named: the sender, its credentials, the pidfd the bus pinned, if any, and the connection's
+/// security label bytes, if the bus gave one.
+type Known<'a> = (&'a str, Caller, Option<OwnedFd>, Option<Vec<u8>>);
 
 /// The object served at [`OBJECT_PATH`].
 pub struct Custodio<A, C> {
@@ -250,6 +118,7 @@ pub struct Custodio<A, C> {
     tpm: Arc<dyn TpmAccess>,
     decoder: Arc<dyn P12Decoder>,
     app_ids: Option<GuardedSource>,
+    programs: Identifier<NoSource>,
     deletes: delete_state::DeleteState,
     storage: Diagnosis,
 }
@@ -271,6 +140,7 @@ impl<A, C> Custodio<A, C> {
             tpm: Arc::new(NoTpm),
             decoder: Arc::new(RealDecoder),
             app_ids: None,
+            programs: Identifier::new(NoSource),
             deletes: delete_state::DeleteState::default(),
             storage: Diagnosis::default(),
         }
@@ -311,6 +181,17 @@ impl<A, C> Custodio<A, C> {
     #[must_use]
     pub fn with_app_id_source(mut self, source: impl AppIdSource + 'static) -> Self {
         self.app_ids = Some(GuardedSource::new(source));
+        self
+    }
+
+    /// Replaces the reader of a caller's `/proc/<pid>/comm` that names a native program. Tests give a name no
+    /// process can have, or none.
+    #[must_use]
+    pub fn with_comm_reader(
+        mut self,
+        reader: impl Fn(u32) -> Option<Vec<u8>> + Send + Sync + 'static,
+    ) -> Self {
+        self.programs = self.programs.with_comm_reader(reader);
         self
     }
 
@@ -364,8 +245,8 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
     /// The caller of a call, when the bus names one: the sender, its credentials and the pinned pidfd.
     async fn known_caller<'a>(&self, sender: Option<&'a str>) -> Option<Known<'a>> {
         let sender = sender?;
-        let (caller, pidfd) = self.credentials.pinned_credentials(sender).await.ok()?;
-        Some((sender, caller, pidfd))
+        let pinned = self.credentials.pinned_with_label(sender).await.ok()?;
+        Some((sender, pinned.caller, pinned.pidfd, pinned.label))
     }
 
     /// The app-id case of a caller, asked once per call and never later than the lookup deadline. No
@@ -413,7 +294,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         data: &[u8],
     ) -> Result<Option<(Attempt, AppIdOutcome)>, ServiceError> {
         let unavailable = || ServiceError::AuthorizationUnavailable;
-        let Some((sender, caller, pidfd)) = self.known_caller(sender).await else {
+        let Some((sender, caller, pidfd, label)) = self.known_caller(sender).await else {
             let attempt = (
                 Outcome::AuthorizationUnavailable,
                 None,
@@ -431,11 +312,11 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             Err(StoreError::NotFound) => return Ok(None),
             other => other.map_err(|e| ServiceError::from(&e)),
         };
-        let app_id = self.app_id_of(pidfd.as_ref(), caller.uid).await;
+        let who = self.who((&pidfd, &label), caller.uid).await;
         let attempt = self
-            .authorize_and_sign(sender, caller, key, request, data)
+            .authorize_and_sign(sender, caller, key, request, data, &who)
             .await;
-        Ok(Some((attempt, app_id)))
+        Ok(Some((attempt, who.app_id)))
     }
 
     /// Polkit, then the signature with the key already looked up.
@@ -446,10 +327,12 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         key: Result<Record, ServiceError>,
         request: &SignRequest,
         data: &[u8],
+        who: &Who,
     ) -> Attempt {
         let unavailable = || ServiceError::AuthorizationUnavailable;
         let kind = key.as_ref().ok().map(Record::kind);
-        match self.authorizer.authorize(sender, ACTION_ID).await {
+        let details = who.details(Operation::Sign, &request.id);
+        match self.authorizer.authorize(sender, ACTION_ID, &details).await {
             Ok(()) => {}
             Err(AuthError::Denied) => {
                 let denied = Err(ServiceError::PolkitDenied);
@@ -572,7 +455,15 @@ mod list;
 pub use list::{ListedKey, list_for_peer};
 use list::{kind_name, list_owned};
 mod replace;
+mod request;
+use request::check_id;
+pub use request::{
+    ImportRequest, RequestError, SignRequest, parse_delete_request, parse_import_request,
+    parse_sign_request,
+};
 mod sign_kind;
+mod who;
 pub(crate) use sign_kind::sign_with_record;
+pub(crate) use who::Who;
 #[cfg(test)]
 mod tests;

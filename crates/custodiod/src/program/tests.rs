@@ -393,3 +393,100 @@ fn stuck_comm_reads_are_capped() -> TestResult {
     drop(tx);
     Ok(())
 }
+
+fn after(
+    id: &Identifier<FakeAppIdSource>,
+    label: Option<&[u8]>,
+    app_id: AppIdOutcome,
+    start: Instant,
+) -> Result<Program, rustix::io::Errno> {
+    let fd = own_pidfd()?;
+    Ok(block_on(id.identify_after(
+        fd.as_fd(),
+        label,
+        app_id,
+        start,
+    )))
+}
+
+#[test]
+fn identify_after_uses_the_given_lookup_and_never_asks_the_source() -> TestResult {
+    // The source would say Flatpak; the lookup that was already made says none, so `comm` is used.
+    let id = identifier(flatpak("org.example.App"), comm_is(b"tool\n"));
+    let now = Instant::now();
+    assert_eq!(
+        after(&id, None, AppIdOutcome::None, now)?,
+        Program::from_raw(Program::Native, "tool")
+    );
+    let read = validate(b"org.example.Other").map(AppIdOutcome::Read);
+    assert_eq!(
+        after(&id, None, read.ok_or("id")?, now)?,
+        Program::from_raw(Program::Flatpak, "org.example.Other")
+    );
+    assert_eq!(
+        after(&id, None, AppIdOutcome::Undetermined, now)?,
+        Program::Unknown
+    );
+    // A snap label wins over the lookup.
+    assert_eq!(
+        after(
+            &id,
+            Some(b"snap.foo.bar (enforce)"),
+            AppIdOutcome::None,
+            now
+        )?,
+        snap("foo")
+    );
+    Ok(())
+}
+
+#[test]
+fn identify_after_counts_the_time_from_the_start_it_was_given() -> TestResult {
+    let id = Identifier::new(none()).with_parts(
+        Duration::from_secs(1),
+        4,
+        pid_is(7),
+        comm_is(b"tool\n"),
+    );
+    let Some(long_ago) = Instant::now().checked_sub(Duration::from_secs(2)) else {
+        return Ok(());
+    };
+    assert_eq!(
+        after_none(&id, long_ago)?,
+        Program::Unknown,
+        "the deadline had passed"
+    );
+    Ok(())
+}
+
+fn after_none(
+    id: &Identifier<FakeAppIdSource>,
+    start: Instant,
+) -> Result<Program, rustix::io::Errno> {
+    after(id, None, AppIdOutcome::None, start)
+}
+
+#[test]
+fn snap_program_says_something_only_for_a_snap_claim() {
+    assert_eq!(
+        snap_program(Some(b"snap.foo.bar (enforce)")),
+        Some(snap("foo"))
+    );
+    assert_eq!(
+        snap_program(Some(b"snap.foo (enforce)")),
+        Some(Program::Unknown)
+    );
+    assert_eq!(snap_program(Some(b"snap.foo.bar (complain)")), None);
+    assert_eq!(snap_program(Some(b"/usr/bin/x (enforce)")), None);
+    assert_eq!(snap_program(None), None);
+}
+
+#[test]
+fn no_source_determines_nothing() -> TestResult {
+    let fd = own_pidfd()?;
+    assert_eq!(
+        block_on(NoSource.app_id(fd.as_fd(), 1000)),
+        AppIdOutcome::Undetermined
+    );
+    Ok(())
+}

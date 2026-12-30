@@ -52,6 +52,7 @@ impl Authorizer for FakePolkit {
         &self,
         _sender: &str,
         action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         self.asked
             .lock()

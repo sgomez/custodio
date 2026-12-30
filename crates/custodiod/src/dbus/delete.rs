@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::{Custodio, parse_delete_request};
 use crate::audit::{DeleteOutcome, KeyId, OperationEntry};
 use crate::credentials::CallerCredentials;
+use crate::dialog::message::Operation;
 use crate::error::ServiceError;
 use crate::offload::run_on_thread;
 use crate::polkit::{AuthError, Authorizer, DELETE_ACTION_ID};
@@ -28,7 +29,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         parse_delete_request(id).map_err(|e| ServiceError::from(&e))?;
         let key_id = KeyId::new(id).map_err(|_| ServiceError::AuditUnavailable)?;
         let known = self.known_caller(sender).await;
-        let Some((sender, caller, pidfd)) = known else {
+        let Some((sender, caller, pidfd, label)) = known else {
             let entry =
                 OperationEntry::delete(DeleteOutcome::AuthorizationUnavailable, None, key_id);
             self.submit(entry).await?;
@@ -43,8 +44,14 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             return Err(ServiceError::NoSuchKey);
         }
         self.find_for_delete(owner, id)?;
-        let app_id = self.app_id_of(pidfd.as_ref(), owner).await;
-        let approved = match self.authorizer.authorize(sender, DELETE_ACTION_ID).await {
+        let who = self.who((&pidfd, &label), owner).await;
+        let app_id = who.app_id.clone();
+        let details = who.details(Operation::DeleteKey, id);
+        let approved = match self
+            .authorizer
+            .authorize(sender, DELETE_ACTION_ID, &details)
+            .await
+        {
             Ok(()) => true,
             Err(AuthError::Denied) => false,
             Err(AuthError::BadSender | AuthError::Unavailable(_)) => {

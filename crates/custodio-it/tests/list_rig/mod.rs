@@ -73,6 +73,7 @@ impl Authorizer for CountingPolkit {
         &self,
         _sender: &str,
         action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         self.0
             .lock()

@@ -84,7 +84,7 @@ fn p12_record(owner: u32, id: &str, p12: &[u8]) -> Result<Record, Box<dyn Error>
     )?)
 }
 
-struct Rig {
+pub(crate) struct Rig {
     _bus: Bus,
     _tmp: tempfile::TempDir,
     _polkit: Option<Connection>,
@@ -101,7 +101,7 @@ struct Rig {
     clippy::struct_excessive_bools,
     reason = "one flag per variation of the rig"
 )]
-struct Options {
+pub(crate) struct Options {
     no_authority: bool,
     garbled: bool,
     failing_sink: bool,
@@ -109,7 +109,7 @@ struct Options {
 }
 
 impl Rig {
-    fn start(options: &Options) -> Result<Self, Box<dyn Error>> {
+    pub(crate) fn start(options: &Options) -> Result<Self, Box<dyn Error>> {
         let bus = Bus::start()?;
         let tmp = tempfile::tempdir()?;
         let store = Arc::new(KeyStore::open(tmp.path().join("keys"))?);
@@ -200,7 +200,7 @@ impl Rig {
         })
     }
 
-    fn answers(&self, answers: &[Answer]) {
+    pub(crate) fn answers(&self, answers: &[Answer]) {
         self.script
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -211,7 +211,7 @@ impl Rig {
         *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Creds { uid, pid, pidfd };
     }
 
-    fn calls(&self) -> Vec<Call> {
+    pub(crate) fn calls(&self) -> Vec<Call> {
         self.calls
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -219,7 +219,7 @@ impl Rig {
     }
 
     /// A stock p2p client (`ANONYMOUS`).
-    fn client(&self) -> Result<Connection, Box<dyn Error>> {
+    pub(crate) fn client(&self) -> Result<Connection, Box<dyn Error>> {
         let stream = UnixStream::connect(&self.path)?;
         Ok(block_on(
             Builder::unix_stream(stream)
@@ -234,7 +234,7 @@ impl Rig {
         clippy::unused_self,
         reason = "a method of the rig reads better at the call sites"
     )]
-    fn sign(
+    pub(crate) fn sign(
         &self,
         c: &Connection,
         id: &str,

@@ -1,4 +1,7 @@
 use super::*;
+use crate::import::MAX_P12_LEN;
+use crate::sign::PssHash;
+use secrecy::SecretString;
 
 #[test]
 fn ids_are_checked() {

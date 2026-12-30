@@ -10,6 +10,8 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::retry_on_intr;
 
 use zbus::names::UniqueName;
+
+use crate::dialog::message::Details;
 use zbus::{Connection, Message};
 use zbus::{Fd, Variant};
 
@@ -59,6 +61,7 @@ pub trait Authorizer {
         &self,
         sender: &str,
         action: &str,
+        details: &Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send;
 }
 
@@ -79,14 +82,18 @@ impl PolkitAuthorizer {
 type Request<'a> = (
     (&'static str, HashMap<&'static str, Variant<'a>>),
     &'a str,
-    HashMap<&'static str, &'static str>,
+    HashMap<&'static str, &'a str>,
     u32,
     &'static str,
 );
 
 /// Builds the `CheckAuthorization` arguments for the sender: a `system-bus-name` subject, so
 /// polkit resolves the caller itself, and `AllowUserInteraction`.
-fn request<'a>(sender: &'a str, action: &'a str) -> Result<Request<'a>, AuthError> {
+fn request<'a>(
+    sender: &'a str,
+    action: &'a str,
+    details: &'a Details,
+) -> Result<Request<'a>, AuthError> {
     // `UniqueName` also accepts some well-known-looking names, so require the `:` explicitly.
     if !sender.starts_with(':') || UniqueName::try_from(sender).is_err() {
         return Err(AuthError::BadSender);
@@ -95,7 +102,18 @@ fn request<'a>(sender: &'a str, action: &'a str) -> Result<Request<'a>, AuthErro
         "system-bus-name",
         HashMap::from([("name", Variant::from(sender))]),
     );
-    Ok((subject, action, HashMap::new(), ALLOW_USER_INTERACTION, ""))
+    Ok((
+        subject,
+        action,
+        detail_map(details),
+        ALLOW_USER_INTERACTION,
+        "",
+    ))
+}
+
+/// The details of a question as polkit takes them: the message, the gettext domain and the cleaned values.
+fn detail_map(details: &Details) -> HashMap<&'static str, &str> {
+    details.0.iter().map(|(k, v)| (*k, v.as_str())).collect()
 }
 
 /// Reads the `(is_authorized, is_challenge, details)` reply. Only a plain "authorized" passes.
@@ -112,8 +130,13 @@ fn interpret(reply: &Message) -> Result<(), AuthError> {
 }
 
 impl Authorizer for PolkitAuthorizer {
-    async fn authorize(&self, sender: &str, action: &str) -> Result<(), AuthError> {
-        let body = request(sender, action)?;
+    async fn authorize(
+        &self,
+        sender: &str,
+        action: &str,
+        details: &Details,
+    ) -> Result<(), AuthError> {
+        let body = request(sender, action, details)?;
         let reply = self
             .connection
             .call_method(
@@ -141,12 +164,18 @@ pub trait ProcessAuthorizer: Send + Sync {
         pidfd: BorrowedFd<'a>,
         uid: u32,
         action: &'a str,
+        details: &'a Details,
     ) -> BoxFuture<'a, Result<(), AuthError>>;
 }
 
 /// `CheckAuthorization` arguments for a `unix-process` subject. Every error of polkit, a polkit that does not know
 /// the `pidfd` key included, ends in [`AuthError::Unavailable`]: there is no retry with another subject.
-fn process_request<'a>(pidfd: BorrowedFd<'a>, uid: i32, action: &'a str) -> Request<'a> {
+fn process_request<'a>(
+    pidfd: BorrowedFd<'a>,
+    uid: i32,
+    action: &'a str,
+    details: &'a Details,
+) -> Request<'a> {
     let subject = (
         "unix-process",
         HashMap::from([
@@ -155,7 +184,13 @@ fn process_request<'a>(pidfd: BorrowedFd<'a>, uid: i32, action: &'a str) -> Requ
             ("uid", Variant::from(uid)),
         ]),
     );
-    (subject, action, HashMap::new(), ALLOW_USER_INTERACTION, "")
+    (
+        subject,
+        action,
+        detail_map(details),
+        ALLOW_USER_INTERACTION,
+        "",
+    )
 }
 
 impl ProcessAuthorizer for PolkitAuthorizer {
@@ -164,12 +199,13 @@ impl ProcessAuthorizer for PolkitAuthorizer {
         pidfd: BorrowedFd<'a>,
         uid: u32,
         action: &'a str,
+        details: &'a Details,
     ) -> BoxFuture<'a, Result<(), AuthError>> {
         Box::pin(async move {
             // a uid polkit cannot name is not asked about: fail closed
             let uid = i32::try_from(uid)
                 .map_err(|_| AuthError::Unavailable("the uid is out of range".to_owned()))?;
-            let body = process_request(pidfd, uid, action);
+            let body = process_request(pidfd, uid, action, details);
             let reply = self
                 .connection
                 .call_method(

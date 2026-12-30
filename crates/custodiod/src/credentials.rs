@@ -52,6 +52,38 @@ pub trait CallerCredentials {
         let found = self.credentials(sender);
         async move { found.await.map(|caller| (caller, None)) }
     }
+
+    /// As [`pinned_credentials`](Self::pinned_credentials), with the connection's security label. The default
+    /// has none.
+    fn pinned_with_label(
+        &self,
+        sender: &str,
+    ) -> impl Future<Output = Result<Pinned, CredentialsError>> + Send {
+        let found = self.pinned_credentials(sender);
+        async move {
+            found.await.map(|(caller, pidfd)| Pinned {
+                caller,
+                pidfd,
+                label: None,
+            })
+        }
+    }
+}
+
+/// The `LinuxSecurityLabel` of a `GetConnectionCredentials` reply: the bytes, or none if the field is absent or
+/// is not a byte array.
+#[must_use]
+pub fn label_from<S: BuildHasher>(map: &HashMap<String, OwnedVariant, S>) -> Option<Vec<u8>> {
+    let value = map.get("LinuxSecurityLabel")?.try_clone().ok()?;
+    Vec::<u8>::try_from(value).ok()
+}
+
+/// A caller as the bus named it: the credentials, the pidfd the bus pinned (if any) and the connection's
+/// `AppArmor` label as the bus reports it (`LinuxSecurityLabel`), absent when the bus has none.
+pub struct Pinned {
+    pub caller: Caller,
+    pub pidfd: Option<OwnedFd>,
+    pub label: Option<Vec<u8>>,
 }
 
 /// Checks the text of `/proc/self/fdinfo/<fd>` of a pidfd: its `Pid:` line must name `pid`.
@@ -136,6 +168,12 @@ impl CallerCredentials for BusCredentials {
         &self,
         sender: &str,
     ) -> Result<(Caller, Option<OwnedFd>), CredentialsError> {
+        self.pinned_with_label(sender)
+            .await
+            .map(|p| (p.caller, p.pidfd))
+    }
+
+    async fn pinned_with_label(&self, sender: &str) -> Result<Pinned, CredentialsError> {
         let reply = self
             .connection
             .call_method(
@@ -151,7 +189,12 @@ impl CallerCredentials for BusCredentials {
             .body()
             .deserialize()
             .map_err(|_| CredentialsError::Bus)?;
-        pinned_from(&map).map(|(caller, fd)| (caller, Some(fd)))
+        let label = label_from(&map);
+        pinned_from(&map).map(|(caller, fd)| Pinned {
+            caller,
+            pidfd: Some(fd),
+            label,
+        })
     }
 }
 
