@@ -51,6 +51,13 @@ impl Importer for Inner {
     }
 }
 
+impl crate::PolicySetter for Inner {
+    fn set_key_policy(&self, id: &str, policy: &str) -> Result<(), ServiceFailure> {
+        self.0.borrow_mut().push(format!("policy {id} {policy}"));
+        Ok(())
+    }
+}
+
 const ME: Process = Process {
     pid: 4242,
     start_time: 987_654,
@@ -123,8 +130,41 @@ fn on_a_terminal_the_agent_runs_exactly_around_the_call() {
     let (with, log) = setup(true, Some(ME), false);
     let secret = SecretString::from("x");
     assert!(with.import_p12("k", b"", &secret).is_ok());
+    drop(with);
     assert_eq!(log.borrow().len(), 3);
     assert_eq!(log.borrow().last().map(String::as_str), Some("stop"));
+}
+
+#[test]
+fn the_policy_call_after_an_import_uses_the_agent_of_the_import() {
+    // polkitd refuses a second agent for the same process while it holds the first, so the one agent covers both calls
+    let (with, log) = setup(true, Some(ME), false);
+    let secret = SecretString::from("x");
+    assert!(with.import_p12("k", b"", &secret).is_ok());
+    assert!(crate::PolicySetter::set_key_policy(&with, "k", "15s").is_ok());
+    assert_eq!(
+        *log.borrow(),
+        [
+            "spawn --fallback --notify-fd=1 --process=4242,987654",
+            "call k",
+            "policy k 15s",
+            "stop"
+        ]
+    );
+}
+
+#[test]
+fn a_policy_call_with_no_import_before_it_starts_its_own_agent() {
+    let (with, log) = setup(true, Some(ME), false);
+    assert!(with.delete_key("k").is_err());
+    assert!(crate::PolicySetter::set_key_policy(&with, "k", "15s").is_ok());
+    assert_eq!(
+        log.borrow()
+            .iter()
+            .filter(|l| l.starts_with("spawn"))
+            .count(),
+        2
+    );
 }
 
 #[test]
