@@ -10,6 +10,7 @@ use custodio_client::{Kind, MAX_P12_LEN};
 use secrecy::{ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
+pub use confirm::{ConfirmFailure, Policy, PolicySetter, import_confirm_command, set_policy};
 pub use delete::{Confirmation, DeleteFailure, KeyDeleter, delete_command, run_delete};
 pub use failure::ServiceFailure;
 pub use help::{COMMANDS, CommandSpec, OptionSpec};
@@ -26,6 +27,7 @@ pub mod cert_text;
 pub mod colour;
 #[cfg(test)]
 mod command_names;
+pub mod confirm;
 pub mod delete;
 pub mod doctor_cmd;
 pub mod doctor_decide;
@@ -82,6 +84,8 @@ pub enum ImportFailure {
     TooLarge,
     Password(io::Error),
     Service(ServiceFailure),
+    /// Imported, but `--confirm=15s` could not be applied: the key still asks every time.
+    PolicyNotSet(ConfirmFailure),
 }
 
 impl fmt::Display for ImportFailure {
@@ -91,6 +95,12 @@ impl fmt::Display for ImportFailure {
             Self::TooLarge => write!(f, "the file is larger than {MAX_P12_LEN} bytes"),
             Self::Password(e) => write!(f, "cannot read the password: {e}"),
             Self::Service(failure) => write!(f, "{failure}"),
+            Self::PolicyNotSet(c) => write!(
+                f,
+                "the key '{}' is imported and still asks every time; the 15s policy was not set: {}",
+                cert_text::escape(&c.id),
+                c.failure
+            ),
         }
     }
 }
@@ -247,6 +257,7 @@ pub enum CliError {
     Import(ImportFailure),
     List(ListFailure),
     Delete(DeleteFailure),
+    Confirm(ConfirmFailure),
     Register(register_native::RegisterError),
     Fingerprint(fingerprint_cmd::Failure),
     Doctor(doctor_cmd::Failure),
@@ -260,6 +271,7 @@ impl fmt::Display for CliError {
             Self::Import(e) => write!(f, "custodio: {e}"),
             Self::List(e) => write!(f, "custodio: {e}"),
             Self::Delete(e) => write!(f, "custodio: {e}"),
+            Self::Confirm(e) => write!(f, "custodio: {e}"),
             Self::Register(e) => write!(f, "{e}"),
             Self::Fingerprint(e) => write!(f, "{e}"),
             Self::Doctor(e) => write!(f, "{e}"),
@@ -284,6 +296,7 @@ pub const fn exit_status(result: &Result<(), CliError>) -> u8 {
             | CliError::Import(_)
             | CliError::List(_)
             | CliError::Delete(_)
+            | CliError::Confirm(_)
             | CliError::Register(_)
             | CliError::Fingerprint(_)
             | CliError::Doctor(

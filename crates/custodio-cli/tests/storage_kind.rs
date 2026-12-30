@@ -45,6 +45,7 @@ fn import_file(
     let file: PathBuf = dir.path().join(name);
     std::fs::write(&file, b"p12").expect("write");
     let args = ImportArgs {
+        confirm: false,
         file: file.clone(),
         id: "mykey".into(),
     };
@@ -162,6 +163,10 @@ struct Keys(Vec<KeyEntry>);
 impl KeyLister for Keys {
     fn list_keys(&self) -> Result<Vec<KeyEntry>, ServiceFailure> {
         Ok(self.0.clone())
+    }
+
+    fn key_policy(&self, _: &str) -> Result<String, ServiceFailure> {
+        Ok("always".into())
     }
 }
 

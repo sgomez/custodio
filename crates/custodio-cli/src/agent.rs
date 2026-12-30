@@ -151,5 +151,12 @@ impl<I: KeyDeleter, S: AgentSpawner> KeyDeleter for WithAgent<I, S> {
     }
 }
 
+impl<I: crate::PolicySetter, S: AgentSpawner> crate::PolicySetter for WithAgent<I, S> {
+    fn set_key_policy(&self, id: &str, policy: &str) -> Result<(), ServiceFailure> {
+        let _agent = self.guard();
+        self.inner.set_key_policy(id, policy)
+    }
+}
+
 #[cfg(test)]
 mod tests;

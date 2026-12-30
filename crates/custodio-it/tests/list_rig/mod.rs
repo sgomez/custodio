@@ -220,6 +220,7 @@ impl Rig {
         let file = self.dir.path().join(format!("{id}.p12"));
         std::fs::write(&file, p12)?;
         let args = ImportArgs {
+            confirm: false,
             file,
             id: id.to_owned(),
         };
@@ -351,7 +352,7 @@ pub fn rows(stdout: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The row a key must have: id, type, kind, short subject and the day of its end of validity.
+/// The row a key must have: id, type, kind, policy (a new key asks every time), short subject and the day of its end of validity.
 #[must_use]
 pub fn expected_row(k: &KeyEntry) -> Vec<String> {
     use custodio_cli::cert_text::{escape, fields};
@@ -360,6 +361,7 @@ pub fn expected_row(k: &KeyEntry) -> Vec<String> {
         escape(&k.id),
         escape(&k.key_type),
         escape(k.kind.wire()),
+        "always".to_owned(),
         f.subject_short,
         f.not_after.split('T').next().unwrap_or_default().to_owned(),
     ]

@@ -24,6 +24,12 @@ function __custodio_first_arg_of
     test (count $args) -eq 1; and contains -- $args[1] $argv
 end
 
+# True when the command is `name` and exactly one argument (the key id) follows it.
+function __custodio_second_arg_of
+    set -l args (__custodio_args)
+    test (count $args) -eq 2; and contains -- $args[1] $argv
+end
+
 function __custodio_no_command
     test (count (__custodio_args)) -eq 0
 end
@@ -34,10 +40,12 @@ complete -c custodio -s h -l help -d 'Show the help'
 complete -c custodio -n __custodio_no_command -a import -d 'Import a key from a PKCS#12 file'
 complete -c custodio -n __custodio_no_command -a list -d 'List the keys'
 complete -c custodio -n __custodio_no_command -a delete -d 'Delete a key'
+complete -c custodio -n __custodio_no_command -a confirm -d 'Set a key to ask every time or remember an approval for 15 seconds'
 complete -c custodio -n __custodio_no_command -a setup -d 'Set up the browsers and the fingerprint'
 complete -c custodio -n __custodio_no_command -a doctor -d 'Check the setup'
 
 complete -c custodio -n '__fish_seen_subcommand_from import' -l id -x -d 'Name of the new key'
+complete -c custodio -n '__fish_seen_subcommand_from import' -l confirm -x -a 15s -d 'Remember an approval for 15 seconds after the import'
 complete -c custodio -n '__fish_seen_subcommand_from import' -F
 
 # `setup <topic> <action>`: the topics, then the actions of the topic, then `--module` where it applies.
@@ -61,4 +69,5 @@ complete -c custodio -n '__custodio_setup_is setup browsers refresh' -l module -
 
 complete -c custodio -n '__fish_seen_subcommand_from list' -s v -l verbose -d 'Show every key in full'
 
-complete -c custodio -n '__custodio_first_arg_of list delete' -a '(__custodio_key_ids)'
+complete -c custodio -n '__custodio_first_arg_of list delete confirm' -a '(__custodio_key_ids)'
+complete -c custodio -n '__custodio_second_arg_of confirm' -a '15s always' -d 'The policy of the key'

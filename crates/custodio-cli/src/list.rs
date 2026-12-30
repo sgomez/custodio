@@ -13,6 +13,7 @@ use custodio_client::Kind;
 
 use crate::cert_text::{CertFields, UNREADABLE, escape, fields};
 use crate::colour::{self, Paint};
+use crate::confirm::Policy;
 use crate::failure::ServiceFailure;
 
 /// What `custodio list` prints when the caller has no key.
@@ -132,6 +133,40 @@ pub trait KeyLister {
     /// # Errors
     /// A [`ServiceFailure`], with a fixed message.
     fn list_keys(&self) -> Result<Vec<KeyEntry>, ServiceFailure>;
+
+    /// The policy of one key, as the read-only `KeyPolicy` says it (no polkit dialog).
+    ///
+    /// # Errors
+    /// A [`ServiceFailure`], with a fixed message.
+    fn key_policy(&self, id: &str) -> Result<String, ServiceFailure>;
+}
+
+/// What `list` shows for a key whose policy could not be read, or that the CLI does not know. Never `always`.
+pub const UNKNOWN_POLICY: &str = "unknown";
+
+/// The note at the foot of the table when some policies could not be read.
+#[must_use]
+pub fn unknown_policy_note(count: usize) -> String {
+    format!(
+        "Note: the policy of {count} key(s) could not be read and is shown as {UNKNOWN_POLICY}; \
+run 'custodio list' again."
+    )
+}
+
+/// The policy of each key, one `KeyPolicy` call per key; `None` where it could not be read.
+fn policies<L: KeyLister>(lister: &L, keys: &[KeyEntry]) -> Vec<Option<Policy>> {
+    keys.iter()
+        .map(|k| {
+            lister
+                .key_policy(&k.id)
+                .ok()
+                .and_then(|word| Policy::from_word(&word))
+        })
+        .collect()
+}
+
+fn policy_word(policy: Option<Policy>) -> &'static str {
+    policy.map_or(UNKNOWN_POLICY, Policy::wire)
 }
 
 /// Why a run of `list` did not succeed.
@@ -170,16 +205,17 @@ fn is_readable(fields: &CertFields) -> bool {
 }
 
 /// The header of the table, shown on a terminal only.
-pub const HEADER: [&str; 5] = ["ID", "TYPE", "STORAGE", "SUBJECT", "EXPIRES"];
+pub const HEADER: [&str; 6] = ["ID", "TYPE", "STORAGE", "POLICY", "SUBJECT", "EXPIRES"];
 
-/// One row per key, in the order given: id, type, kind, subject, day of the end of validity and, for a key
+/// One row per key, in the order given: id, type, kind, policy (`policies`, one per key), subject, day of the end of validity and, for a key
 /// that has expired or soon will, a mark. Columns are padded to their widest cell, the last has no padding.
 /// Every cell is escaped, so a row is one line. On a terminal a header row comes first.
 #[must_use]
-pub fn table(keys: &[KeyEntry], look: Look) -> String {
-    let rows: Vec<([String; 5], String)> = keys
+pub fn table(keys: &[KeyEntry], policies: &[Option<Policy>], look: Look) -> String {
+    let rows: Vec<([String; 6], String)> = keys
         .iter()
-        .map(|key| {
+        .zip(policies)
+        .map(|(key, policy)| {
             let f = fields(&key.certificate);
             let mark =
                 Expiry::of(f.expires, look.now).map_or_else(String::new, |e| e.mark(look.colour));
@@ -188,6 +224,7 @@ pub fn table(keys: &[KeyEntry], look: Look) -> String {
                     escape(&key.id),
                     escape(&key.key_type),
                     escape(key.kind.wire()),
+                    policy_word(*policy).to_owned(),
                     f.subject_short,
                     day(&f.not_after),
                 ],
@@ -198,7 +235,7 @@ pub fn table(keys: &[KeyEntry], look: Look) -> String {
     let header = look
         .terminal
         .then(|| (HEADER.map(str::to_owned), String::new()));
-    let mut widths = [0; 5];
+    let mut widths = [0; 6];
     for (row, _) in header.iter().chain(&rows) {
         for (width, cell) in widths.iter_mut().zip(row) {
             *width = (*width).max(cell.chars().count());
@@ -225,7 +262,7 @@ pub fn table(keys: &[KeyEntry], look: Look) -> String {
 /// One key in full: the id as a title, then every field indented under it, the subject and issuer
 /// whole, the start and end of validity each on its line.
 #[must_use]
-pub fn view(key: &KeyEntry, look: Look) -> String {
+pub fn view(key: &KeyEntry, policy: Option<Policy>, look: Look) -> String {
     let f = fields(&key.certificate);
     let mut not_after = readable_time(&f.not_after);
     if let Some(e) = Expiry::of(f.expires, look.now).filter(|e| *e != Expiry::Valid) {
@@ -235,6 +272,7 @@ pub fn view(key: &KeyEntry, look: Look) -> String {
     for (label, value) in [
         ("type", escape(&key.key_type)),
         ("storage", escape(key.kind.wire())),
+        ("policy", policy_word(policy).to_owned()),
         ("subject", f.subject),
         ("issuer", f.issuer),
         ("serial", f.serial),
@@ -264,12 +302,21 @@ pub fn run_list<L: KeyLister, W: Write>(
         return Ok(());
     }
     keys.sort_by(|a, b| a.id.cmp(&b.id));
+    let shown = policies(lister, &keys);
     let mut text = if verbose {
-        let blocks: Vec<String> = keys.iter().map(|k| view(k, look)).collect();
+        let blocks: Vec<String> = keys
+            .iter()
+            .zip(&shown)
+            .map(|(k, p)| view(k, *p, look))
+            .collect();
         blocks.join("\n")
     } else {
-        table(&keys, look)
+        table(&keys, &shown, look)
     };
+    let unknown = shown.iter().filter(|p| p.is_none()).count();
+    if !verbose && unknown > 0 {
+        let _ = writeln!(text, "\n{}", unknown_policy_note(unknown));
+    }
     if !verbose && keys.iter().any(|k| is_weaker(&k.kind)) {
         let _ = writeln!(text, "\n{WEAKER_NOTE}");
     }
@@ -300,7 +347,8 @@ pub fn run_show<L: KeyLister, W: Write>(
         .iter()
         .find(|k| k.id == id)
         .ok_or_else(|| ListFailure::UnknownId(id.to_owned()))?;
-    out.write_all(view(key, look).as_bytes())
+    let policy = policies(lister, std::slice::from_ref(key))[0];
+    out.write_all(view(key, policy, look).as_bytes())
         .map_err(ListFailure::Output)?;
     if is_readable(&fields(&key.certificate)) {
         Ok(())

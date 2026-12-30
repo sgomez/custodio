@@ -46,7 +46,7 @@ fn only_the_header_row_is_bold() {
             colour: true,
             ..Look::plain(now())
         };
-        let out = table(&keys, look);
+        let out = table(&keys, &[Some(Policy::Always), Some(Policy::Always)], look);
         let bold: Vec<bool> = out.lines().map(|l| l.starts_with("\x1b[1m")).collect();
         let want = if terminal {
             vec![true, false, false]

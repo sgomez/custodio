@@ -20,6 +20,10 @@ impl KeyLister for Fixed {
         assert_eq!(self.1.get(), 1, "ListKeys is the only call, and only once");
         self.0.clone()
     }
+
+    fn key_policy(&self, _: &str) -> Result<String, ServiceFailure> {
+        Ok("always".into())
+    }
 }
 
 fn key(id: &str, key_type: &str, der: &[u8]) -> KeyEntry {
@@ -73,13 +77,14 @@ fn cells(row: &str) -> Vec<String> {
     cells
 }
 
-/// The row a key must have: id, type, kind, short subject, the day of its end of validity.
+/// The row a key must have: id, type, kind, policy (the fake says always), short subject, the day of its end of validity.
 fn expected_row(k: &KeyEntry) -> Vec<String> {
     let f = fields(&k.certificate);
     vec![
         escape(&k.id),
         escape(&k.key_type),
         escape(k.kind.wire()),
+        "always".to_owned(),
         f.subject_short,
         f.not_after.split('T').next().unwrap_or_default().to_owned(),
     ]
@@ -180,8 +185,8 @@ fn a_key_that_expired_or_soon_will_has_a_mark_after_its_date_and_a_valid_one_has
     for now in [end - SOON - Duration::from_secs(1), end - SOON, end] {
         let (_, out) = run_with(&Fixed::new(Ok(keys.clone())), Look::plain(now), false);
         let row = cells(out.lines().next().unwrap_or_default());
-        assert_eq!(row[..5], expected_row(&keys[0])[..], "{out}");
-        marks.push(row.get(5).cloned());
+        assert_eq!(row[..6], expected_row(&keys[0])[..], "{out}");
+        marks.push(row.get(6).cloned());
     }
     assert_eq!(marks[0], None);
     assert!(
@@ -285,7 +290,7 @@ fn a_hostile_certificate_and_hostile_ids_cannot_forge_a_row_or_drive_the_termina
             verbose,
         );
         assert!(result.is_ok());
-        let want = if verbose { 2 * 9 + 1 } else { 2 };
+        let want = if verbose { 2 * 10 + 1 } else { 2 };
         assert_eq!(out.lines().count(), want, "{out}");
         for c in out.chars() {
             assert!(c == '\n' || !c.is_control(), "raw {c:?}");
@@ -327,6 +332,7 @@ fn expected_view(k: &KeyEntry, look: Look) -> Vec<String> {
     vec![
         escape(&k.key_type),
         escape(k.kind.wire()),
+        "always".to_owned(),
         f.subject,
         f.issuer,
         f.serial,
@@ -369,7 +375,7 @@ fn the_end_of_validity_in_full_carries_the_mark() {
         let (_, parts) = view_parts(&out);
         let values: Vec<String> = parts.into_iter().map(|(_, v)| v).collect();
         assert_eq!(values, expected_view(&keys[0], look), "{out}");
-        seen.push(values[6].clone());
+        seen.push(values[7].clone());
     }
     assert!(
         seen[0] != seen[1] && seen[1] != seen[2] && seen[0] != seen[2],
@@ -503,6 +509,7 @@ fn import_still_parses_through_the_dispatcher() {
     assert_eq!(
         args(&["import", "--id", "k", "a.p12"]),
         Ok(Command::Import(ImportArgs {
+            confirm: false,
             file: "a.p12".into(),
             id: "k".into()
         }))

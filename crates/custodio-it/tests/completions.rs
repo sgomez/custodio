@@ -448,3 +448,73 @@ fn fish_takes_the_ids_as_data() -> TestResult {
 fn fish_writes_nothing_and_asks_no_polkit() -> TestResult {
     writes_nothing_and_asks_no_polkit(Shell::Fish)
 }
+
+/// The words after `confirm <id>` are the two policies; before it the key ids, after it nothing.
+fn policy_words(shell: Shell) -> TestResult {
+    let rig = Rig::start(false)?;
+    let setup = Setup::new(shell, &rig.bus.address, &shell.text()?)?;
+    for line in [
+        ["custodio", "confirm", "work", ""].as_slice(),
+        &["custodio", "confirm", "--", "work", ""],
+    ] {
+        assert_eq!(
+            set(&setup.offer(line)?.items),
+            ids(&["15s", "always"]),
+            "{line:?}"
+        );
+    }
+    let some = setup.offer(&["custodio", "confirm", "work", "a"])?;
+    assert_eq!(some.items, ["always"]);
+    let done = setup.offer(&["custodio", "confirm", "work", "15s", ""])?;
+    assert!(done.items.is_empty(), "{:?}", done.items);
+    let first = setup.offer(&["custodio", "confirm", ""])?;
+    assert!(
+        first.items.is_empty(),
+        "no service, so no key ids: {:?}",
+        first.items
+    );
+    Ok(())
+}
+
+/// What the shell offers for the value of `import --confirm=`: `15s`, written as the shell does.
+fn confirm_value(shell: Shell) -> TestResult {
+    let rig = Rig::start(false)?;
+    let setup = Setup::new(shell, &rig.bus.address, &shell.text()?)?;
+    let got = match shell {
+        // bash splits the word at the `=`.
+        Shell::Bash => {
+            setup
+                .offer(&["custodio", "import", "--confirm", "=", ""])?
+                .items
+        }
+        Shell::Zsh | Shell::Fish => setup.offer(&["custodio", "import", "--confirm="])?.items,
+    };
+    assert_eq!(
+        set(&got),
+        match shell {
+            // zsh offers the value after the prefix it keeps; fish offers the whole word.
+            Shell::Bash | Shell::Zsh => ids(&["15s"]),
+            Shell::Fish => ids(&["--confirm=15s"]),
+        },
+        "{got:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn bash_offers_the_policy_words_and_the_confirm_value() -> TestResult {
+    policy_words(Shell::Bash)?;
+    confirm_value(Shell::Bash)
+}
+
+#[test]
+fn zsh_offers_the_policy_words_and_the_confirm_value() -> TestResult {
+    policy_words(Shell::Zsh)?;
+    confirm_value(Shell::Zsh)
+}
+
+#[test]
+fn fish_offers_the_policy_words_and_the_confirm_value() -> TestResult {
+    policy_words(Shell::Fish)?;
+    confirm_value(Shell::Fish)
+}

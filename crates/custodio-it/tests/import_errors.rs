@@ -205,6 +205,7 @@ struct Run {
 /// What the person sees: `run_import` and the diagnostic and status `main` derives from it.
 fn import(importer: &DbusImporter, file: PathBuf, id: &str, password: &str) -> Run {
     let args = ImportArgs {
+        confirm: false,
         file,
         id: id.to_owned(),
     };

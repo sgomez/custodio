@@ -127,6 +127,7 @@ fn no_way_to_pass_a_password_on_the_command_line() {
 fn password_comes_from_the_prompt() -> TestResult {
     let dir = tempfile::tempdir()?;
     let a = ImportArgs {
+        confirm: false,
         file: p12_file(&dir)?,
         id: "k".into(),
     };
@@ -148,6 +149,7 @@ fn success_tells_the_person_to_delete_the_original() -> TestResult {
     let dir = tempfile::tempdir()?;
     let file = p12_file(&dir)?;
     let a = ImportArgs {
+        confirm: false,
         file: file.clone(),
         id: "k".into(),
     };
@@ -171,6 +173,7 @@ fn success_tells_the_person_to_delete_the_original() -> TestResult {
 fn failed_import_does_not_say_the_file_is_safe_to_delete() -> TestResult {
     let dir = tempfile::tempdir()?;
     let a = ImportArgs {
+        confirm: false,
         file: p12_file(&dir)?,
         id: "k".into(),
     };
@@ -194,6 +197,7 @@ fn failed_import_does_not_say_the_file_is_safe_to_delete() -> TestResult {
 fn no_terminal_means_no_import() -> TestResult {
     let dir = tempfile::tempdir()?;
     let a = ImportArgs {
+        confirm: false,
         file: p12_file(&dir)?,
         id: "k".into(),
     };
@@ -209,6 +213,7 @@ fn missing_and_oversized_files_are_refused_before_asking() -> TestResult {
     let dir = tempfile::tempdir()?;
     let rec = Recorder::default();
     let missing = ImportArgs {
+        confirm: false,
         file: dir.path().join("nope.p12"),
         id: "k".into(),
     };
@@ -218,6 +223,7 @@ fn missing_and_oversized_files_are_refused_before_asking() -> TestResult {
     let big = dir.path().join("big.p12");
     std::fs::write(&big, vec![0_u8; MAX_P12_LEN + 1])?;
     let big = ImportArgs {
+        confirm: false,
         file: big,
         id: "k".into(),
     };
@@ -317,6 +323,7 @@ fn imports_through_the_service_and_reports_wrong_password() -> TestResult {
     let importer = client(&bus)?;
     let file = p12_file(&dir)?;
     let a = ImportArgs {
+        confirm: false,
         file,
         id: "k".into(),
     };

@@ -231,6 +231,7 @@ impl Rig {
         let file = self.dir.path().join(format!("{id}.p12"));
         std::fs::write(&file, P256_P12)?;
         let args = ImportArgs {
+            confirm: false,
             file,
             id: id.to_owned(),
         };

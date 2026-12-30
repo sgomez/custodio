@@ -53,22 +53,23 @@ fn a_key_in_full_has_the_values_openssl_prints_for_its_certificate() -> TestResu
     let want = [
         "ecdsa-p256",
         "encrypted-host",
+        "always",
         "CN=custodio test p256-other",
         "CN=custodio test p256-other",
         "1A0DA9C946F9D0B76E0B1925A0550BE816DF3D21",
     ];
-    assert_eq!(values[..5], want, "{}", shown.stdout);
-    for (value, (day, time)) in values[5..7]
+    assert_eq!(values[..6], want, "{}", shown.stdout);
+    for (value, (day, time)) in values[6..8]
         .iter()
         .zip([("2026-10-27", "16:05:48"), ("2126-10-03", "16:05:48")])
     {
         assert!(value.contains(day) && value.contains(time), "{value}");
     }
     assert_eq!(
-        values[7],
+        values[8],
         "51:30:3C:19:FF:27:E3:D4:BC:4D:9A:80:56:59:DD:A6:AF:75:47:E3:C1:80:27:64:B8:58:3F:BD:0E:70:D6:42"
     );
-    assert_eq!(values.len(), 8, "{}", shown.stdout);
+    assert_eq!(values.len(), 9, "{}", shown.stdout);
     assert!(!shown.stdout.contains("rsa2048"), "only the asked key");
     assert_eq!(rig.polkit_calls(), asked, "list never asks polkit");
     Ok(())
@@ -121,11 +122,12 @@ fn a_hostile_certificate_is_listed_escaped_with_one_row_per_key() -> TestResult 
     let table = rows(&listed.stdout);
     let hostile = fields(P256_HOSTILE);
     assert_eq!(
-        table[0][..4],
+        table[0][..5],
         [
             "evil",
             "ecdsa-p256",
             "encrypted-host",
+            "always",
             hostile.subject_short.as_str()
         ]
     );
@@ -139,11 +141,11 @@ fn a_hostile_certificate_is_listed_escaped_with_one_row_per_key() -> TestResult 
     assert!(only_layout_bytes(&shown.stdout) && only_layout_bytes(&shown.stderr));
     let (title, values) = view_values(&shown.stdout);
     assert_eq!(title, "evil");
-    assert_eq!(values.len(), 8, "{}", shown.stdout);
+    assert_eq!(values.len(), 9, "{}", shown.stdout);
     // The whole subject and issuer, escaped as the parser escapes them, each on its own line.
-    assert_eq!(values[2], hostile.subject);
-    assert_eq!(values[3], hostile.issuer);
-    assert_eq!(values[4], hostile.serial);
+    assert_eq!(values[3], hostile.subject);
+    assert_eq!(values[4], hostile.issuer);
+    assert_eq!(values[5], hostile.serial);
     Ok(())
 }
 

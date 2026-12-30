@@ -161,8 +161,10 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "import",
         path: "import",
         summary: "store the key of a PKCS#12 file in the service",
-        usage: "[--id <key id>] <file.p12>",
+        usage: "[--id <key id>] [--confirm=15s] <file.p12>",
         description: "Asks for the file's password on the terminal, then a polkit dialog asks for yours.\n\
+With --confirm=15s it then sets the policy 15s on the key (a second dialog), after saying what that costs;\n\
+if that is denied the key stays imported and asks every time, and the exit status is 1.\n\
 To get the file from Firefox: Settings, Privacy & Security, Certificates, View Certificates,\n\
 Your Certificates, Backup.\n\
 Restart Firefox afterwards to see the key.",
@@ -170,12 +172,20 @@ Restart Firefox afterwards to see the key.",
             "<file.p12>",
             "the PKCS#12 file with one private key and its certificate",
         )],
-        options: &[OptionSpec {
-            flag: "--id",
-            short: None,
-            value: Some("<key id>"),
-            text: "1 to 64 letters, digits, _ or - (default: the file's name, no extension)",
-        }],
+        options: &[
+            OptionSpec {
+                flag: "--id",
+                short: None,
+                value: Some("<key id>"),
+                text: "1 to 64 letters, digits, _ or - (default: the file's name, no extension)",
+            },
+            OptionSpec {
+                flag: "--confirm",
+                short: None,
+                value: Some("=15s"),
+                text: "after the import, remember an approval for 15 seconds (see custodio confirm)",
+            },
+        ],
         example: "custodio import --id work work.p12",
         children: &[],
     },
@@ -206,6 +216,19 @@ Restart Firefox afterwards to see the change.",
         args: &[("<key id>", "the key to delete")],
         options: &[],
         example: "custodio delete work",
+        children: &[],
+    },
+    CommandSpec {
+        name: "confirm",
+        path: "confirm",
+        summary: "set whether a key asks every time or remembers an approval for 15 seconds",
+        usage: "[--] <key id> 15s|always",
+        description: "Sets the policy of a key, after a polkit dialog. always (the default) asks at every signature.\n\
+15s remembers an approval for 15 seconds, so more signatures with that key need no dialog; it says what\n\
+that costs before it asks. 'custodio list' shows each key's policy.",
+        args: &[("<key id>", "the key"), ("15s|always", "the policy to set")],
+        options: &[],
+        example: "custodio confirm work 15s",
         children: &[],
     },
     CommandSpec {
@@ -359,9 +382,14 @@ pub fn short(path: &str) -> Option<String> {
 
 /// How an option is written in the help: `-v, --verbose`, `--id <key id>`.
 fn flag(o: &OptionSpec) -> String {
-    let long = o
-        .value
-        .map_or_else(|| o.flag.to_owned(), |v| format!("{} {v}", o.flag));
+    // A value that starts with `=` is written against the flag: `--confirm=15s`.
+    let long = o.value.map_or_else(
+        || o.flag.to_owned(),
+        |v| {
+            let gap = if v.starts_with('=') { "" } else { " " };
+            format!("{}{gap}{v}", o.flag)
+        },
+    );
     o.short
         .map_or(long.clone(), |short| format!("{short}, {long}"))
 }

@@ -49,14 +49,26 @@ fn samples() -> Vec<CliError> {
             ImportFailure::Read(_)
             | ImportFailure::TooLarge
             | ImportFailure::Password(_)
-            | ImportFailure::Service(_) => {}
+            | ImportFailure::Service(_)
+            | ImportFailure::PolicyNotSet(_) => {}
         }
         all.push(CliError::Import(f));
     }
     for f in services() {
         all.push(CliError::Import(ImportFailure::Service(f.clone())));
         all.push(CliError::List(ListFailure::Service(f.clone())));
-        all.push(CliError::Delete(DeleteFailure::Service(f)));
+        all.push(CliError::Delete(DeleteFailure::Service(f.clone())));
+        all.push(CliError::Import(ImportFailure::PolicyNotSet(
+            crate::ConfirmFailure {
+                // The key was imported, so its id is one the service accepts.
+                id: "my-key".into(),
+                failure: f.clone(),
+            },
+        )));
+        all.push(CliError::Confirm(crate::ConfirmFailure {
+            id: "a\nSENTINEL-LINE b\u{1b}[31m".into(),
+            failure: f,
+        }));
     }
     for f in [
         ListFailure::Unreadable(3),
@@ -131,6 +143,7 @@ fn samples() -> Vec<CliError> {
             | CliError::Import(_)
             | CliError::List(_)
             | CliError::Delete(_)
+            | CliError::Confirm(_)
             | CliError::Register(_)
             | CliError::Fingerprint(_)
             | CliError::Doctor(_),

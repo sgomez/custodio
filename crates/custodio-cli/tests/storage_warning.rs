@@ -54,6 +54,10 @@ impl KeyLister for Svc {
             certificate: CERT.to_vec(),
         }])
     }
+
+    fn key_policy(&self, _: &str) -> Result<String, ServiceFailure> {
+        Ok("always".into())
+    }
 }
 
 impl StorageReader for Svc {
@@ -77,6 +81,7 @@ fn import_painted(svc: &Svc, colour: bool) -> Run {
     let file: PathBuf = dir.path().join("k.p12");
     std::fs::write(&file, b"p12").expect("write");
     let args = ImportArgs {
+        confirm: false,
         file,
         id: "mykey".into(),
     };
@@ -221,6 +226,7 @@ fn import_failure_type_is_unchanged() {
         let (mut o, mut e) = (Vec::new(), Vec::new());
         import_command(
             &ImportArgs {
+                confirm: false,
                 file: PathBuf::new(),
                 id: String::new(),
             },

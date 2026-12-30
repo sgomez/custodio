@@ -48,17 +48,23 @@ _custodio() {
         if [[ $cur == -* ]]; then
             compadd -- -h --help
         else
-            compadd -- import list delete setup doctor
+            compadd -- import list delete confirm setup doctor
         fi
+        return
+    fi
+
+    # `--confirm=` takes `15s`.
+    if [[ $cmd == import && $cur == --confirm=* ]]; then
+        compadd -P --confirm= -- 15s
         return
     fi
 
     if [[ $cur == -* && $prev != -- ]]; then
         case $cmd in
-            import) compadd -- --id -h --help ;;
+            import) compadd -- --id --confirm -h --help ;;
             setup) _custodio_setup_options ;;
             list) compadd -- -v --verbose -h --help ;;
-            delete | doctor) compadd -- -h --help ;;
+            delete | confirm | doctor) compadd -- -h --help ;;
         esac
         return
     fi
@@ -76,6 +82,17 @@ _custodio() {
                 [[ $word == -- || ($cmd == list && ($word == -v || $word == --verbose)) ]] || return
             done
             _custodio_key_ids
+            ;;
+        confirm)
+            # The key id, then the policy; an optional `--` first.
+            local i n=0
+            for ((i = 3; i < CURRENT; i++)); do
+                [[ $words[i] == -- ]] || ((n++))
+            done
+            case $n in
+                0) _custodio_key_ids ;;
+                1) compadd -- 15s always ;;
+            esac
             ;;
         setup) _custodio_setup_words ;;
     esac

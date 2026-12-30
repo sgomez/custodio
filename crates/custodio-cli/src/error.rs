@@ -60,6 +60,7 @@ fn lines(error: &CliError) -> (String, String) {
         CliError::Import(e) => import(e),
         CliError::List(e) => list(e),
         CliError::Delete(e) => delete(e),
+        CliError::Confirm(e) => confirm(e),
         CliError::Register(e) => register(e),
         CliError::Fingerprint(e) => fingerprint(e),
         CliError::Doctor(e) => doctor(e),
@@ -84,6 +85,17 @@ fn import(error: &ImportFailure) -> (String, String) {
             "Run the command from a terminal: the password is asked there, never read from arguments or the environment.".to_owned(),
         ),
         ImportFailure::Service(f) => service(f),
+        ImportFailure::PolicyNotSet(c) => (
+            format!(
+                "custodio: the key '{}' is imported and still asks every time; the 15s policy was not set: {}",
+                c.id,
+                c.failure
+            ),
+            format!(
+                "Run '{}' to set it.",
+                crate::confirm::retry_command(&c.id)
+            ),
+        ),
     }
 }
 
@@ -124,6 +136,18 @@ fn delete(error: &DeleteFailure) -> (String, String) {
             "Nothing more to do: run 'custodio list' to see the keys that are left.".to_owned(),
         ),
     }
+}
+
+fn confirm(error: &crate::ConfirmFailure) -> (String, String) {
+    let (what, next) = service(&error.failure);
+    (
+        format!(
+            "custodio: the policy of '{}' was not changed: {}",
+            error.id,
+            what.trim_start_matches("custodio: ")
+        ),
+        next,
+    )
 }
 
 fn doctor(error: &crate::doctor_cmd::Failure) -> (String, String) {
