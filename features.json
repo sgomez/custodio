@@ -78,7 +78,7 @@
         "F229"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --lib --locked --no-tests=fail -E 'test(/^remembered::/)' && just mutants-diff F235",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F236",
