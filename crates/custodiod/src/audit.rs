@@ -23,6 +23,7 @@
 //! | `CUSTODIO_APP_ID` | only with the state `read`: the validated flatpak app-id |
 //! | `CUSTODIO_TRANSPORT` | every request entry: `bus` or `socket` (not `purge` entries) |
 //! | `CUSTODIO_PEER_LABEL` | socket entries only: the peer's security label, which passed `peer_label::check` |
+//! | `CUSTODIO_REMEMBERED` | `yes` only on a signature made without asking, under the remembered approval of a `15s` key |
 //!
 //! This table and the outcomes below are for signing; the other operations are in [`OperationEntry`] and docs/audit.md.
 //!
@@ -364,6 +365,7 @@ pub struct Entry {
     cause: Option<SignCause>,
     transport: Transport,
     peer_label: Option<PeerLabel>,
+    remembered: bool,
 }
 
 impl Entry {
@@ -384,7 +386,21 @@ impl Entry {
             cause: None,
             transport: Transport::Bus,
             peer_label: None,
+            remembered: false,
         }
+    }
+
+    /// The entry of a signature made without asking, under an approval already remembered (`15s` keys).
+    #[must_use]
+    pub const fn with_remembered(mut self) -> Self {
+        self.remembered = true;
+        self
+    }
+
+    /// Whether the signature was made under a remembered approval.
+    #[must_use]
+    pub const fn remembered(&self) -> bool {
+        self.remembered
     }
 
     /// The entry with the app-id case of the caller. Without this the case is `undetermined`.
@@ -463,6 +479,7 @@ impl Entry {
             cause: None,
             transport: Transport::Bus,
             peer_label: None,
+            remembered: false,
         }
     }
 
@@ -509,9 +526,17 @@ impl Entry {
         push_storage(&mut f, self.storage_kind, self.cause.map(SignCause::name));
         push_app_id(&mut f, &self.app_id);
         push_transport(&mut f, self.transport, self.peer_label.as_ref());
+        if self.remembered {
+            f.push((REMEMBERED_FIELD, REMEMBERED_VALUE.to_owned()));
+        }
         f
     }
 }
+
+/// Field marking a signature made without asking, under a remembered approval.
+pub const REMEMBERED_FIELD: &str = "CUSTODIO_REMEMBERED";
+/// Its only value.
+pub const REMEMBERED_VALUE: &str = "yes";
 
 /// Field holding the storage kind of the key: a wire string of [`StorageKind`].
 pub const STORAGE_KIND_FIELD: &str = "CUSTODIO_STORAGE_KIND";

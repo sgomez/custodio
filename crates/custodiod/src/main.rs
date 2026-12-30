@@ -11,8 +11,9 @@ use custodiod::audit::{AuditSink, JournalSink};
 use custodiod::creds::Credentials;
 use custodiod::creds::systemd::SystemdCreds;
 use custodiod::polkit::PolkitAuthorizer;
+use custodiod::remembered::Remembered;
 use custodiod::snap_socket::{self, Signing};
-use custodiod::startup::start;
+use custodiod::startup::start_sharing;
 use custodiod::storage::diagnose_state_dir;
 use custodiod::store::KeyStore;
 use custodiod::tpm::{TpmAccess, open::from_environment};
@@ -48,12 +49,17 @@ fn run() -> Result<(), Box<dyn Error>> {
         let key_credentials = Arc::new(SystemdCreds::system());
         // The earlier format is purged, then the object is served and the name taken: `start` is the only path.
         let journal: Arc<dyn AuditSink> = Arc::new(JournalSink::default());
-        let connection = start(
+        // One table of remembered approvals for the bus and the socket.
+        let remembered = Remembered::new();
+        let connection = start_sharing(
             Arc::clone(&store),
             Connection::system(),
             Arc::clone(&journal),
-            Arc::clone(&key_credentials) as Arc<dyn Credentials>,
-            Arc::clone(&tpm),
+            (
+                Arc::clone(&key_credentials) as Arc<dyn Credentials>,
+                Arc::clone(&tpm),
+                Arc::clone(&remembered),
+            ),
             || diagnose_state_dir(env::var_os("STATE_DIRECTORY")),
         )
         .await?;
@@ -63,6 +69,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             sink: journal,
             key_creds: Some(key_credentials),
             tpm,
+            remembered,
         };
         let log: snap_socket::Log = Arc::new(|line| eprintln!("{line}"));
         let snap_service = snap_socket::Service::new(Arc::clone(&store), log).with_signing(signing);

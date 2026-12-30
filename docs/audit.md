@@ -76,6 +76,7 @@ journalctl _SYSTEMD_UNIT=custodio.service MESSAGE_ID=a99eaaba746a475bbb41680f4a5
 | `CUSTODIO_APP_ID` | The flatpak app-id of the caller, validated | omitted unless `CUSTODIO_APP_ID_STATE` is `read` |
 | `CUSTODIO_TRANSPORT` | How the request reached the service: `bus` (the system bus) or `socket` (a snap socket); see "Transport" | every request entry (sign, import, delete, replace_certificate, change_policy); omitted from `purge` entries, which are not requests |
 | `CUSTODIO_PEER_LABEL` | The security label of the peer of a socket request, e.g. `snap.firefox.firefox (enforce)`; only a label that passed the exact check of the socket, so it holds no control character | `socket` entries only; omitted from `bus` entries |
+| `CUSTODIO_REMEMBERED` | `yes` on a signature made without asking, under the remembered approval of a `15s` key (see "Remembered approval") | `sign` entries only, and only those made without asking; the approving signature and every asked one omit it |
 | `CUSTODIO_STORAGE_KIND` | How the key is protected in the store: `tpm`, `encrypted-tpm` or `encrypted-host`; see "Storage kind" | import entries that stored a key, and sign entries when the key's record was read (also when the request was denied or failed); omitted otherwise, never guessed |
 | `CUSTODIO_CAUSE` | Why the request failed, one of the causes under "Causes" | import entries with the outcome `storage_failure`, and sign entries with the outcome `signing_failed` whose key is lost or temporarily unusable; omitted otherwise |
 | `CUSTODIO_POLICY_OLD` | The key's policy before the request: `always` or `15s` | `change_policy` entries only |
@@ -472,6 +473,18 @@ A signature that failed because the key is lost, and one that failed for a reaso
 ```sh
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign CUSTODIO_CAUSE=key_lost
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign CUSTODIO_CAUSE=temporarily_unavailable
+```
+
+## Remembered approval
+
+A key whose policy is `15s` is signed again without asking by the same process, for 15 s from the approval or 6
+signatures (see the spec). The approving signature is an ordinary `signed` entry. Each signature made without asking is a
+`sign` entry like any other (outcome `signed`, or `signing_failed` if the signature fails) with `CUSTODIO_REMEMBERED=yes`.
+An entry without the field was asked for. The entry is recorded before the signature is returned; if it cannot be, the
+call fails with `AuditUnavailable` and the attempt still counts.
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign CUSTODIO_REMEMBERED=yes
 ```
 
 ## Not guaranteed

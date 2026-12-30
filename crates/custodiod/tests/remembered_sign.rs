@@ -600,3 +600,6 @@ fn a_held_dialog_delays_no_other_key_and_a_waiting_call_ends_with_its_process() 
         Ok(())
     })
 }
+
+#[path = "remembered_sign/socket.rs"]
+mod socket;

@@ -113,6 +113,7 @@ impl Rig {
             sink: Arc::clone(&audit) as Arc<dyn AuditSink>,
             key_creds: Some(creds),
             tpm: Arc::new(NoTpm),
+            remembered: custodiod::remembered::Remembered::new(),
         };
         let service = Service::new(
             store,

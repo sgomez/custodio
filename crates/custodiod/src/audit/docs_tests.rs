@@ -137,6 +137,7 @@ fn field_names(op: Operation) -> Result<BTreeSet<&'static str>, Box<dyn Error>> 
             all.extend(names(&full(o)?));
         }
         all.extend(names(&socket_entry()?));
+        all.extend(names(&full(Outcome::Signed)?.with_remembered()));
         let failed = full(Outcome::SigningFailed)?;
         all.extend(names(&failed.with_storage_kind(StorageKind::Tpm)));
         all.extend(names(
@@ -310,6 +311,7 @@ fn every_query_uses_only_what_the_code_emits() -> TestResult {
                 "CUSTODIO_KEY_ID" => KeyId::new(value).is_ok(),
                 "CUSTODIO_STORAGE_KIND" => store_kinds().iter().any(|k| k.wire() == value),
                 "CUSTODIO_CAUSE" => cause_names().contains(value),
+                "CUSTODIO_REMEMBERED" => value == crate::audit::REMEMBERED_VALUE,
                 "CUSTODIO_APP_ID" => crate::app_id::validate(value.as_bytes()).is_some(),
                 "CUSTODIO_APP_ID_STATE" => {
                     ["read", "none", "undetermined"].contains(&value)

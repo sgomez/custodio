@@ -101,6 +101,7 @@ type Attempt = (
     Option<Caller>,
     Result<Vec<u8>, ServiceError>,
     Option<StorageKind>,
+    bool,
 );
 
 /// A caller the bus named: the sender, its credentials, the pidfd the bus pinned, if any, and the connection's
@@ -238,7 +239,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         // A missing key or another uid's key is refused here: no polkit call and no entry. The
         // entry would add nothing the caller does not know, and `NoSuchKey` must look the same
         // for both. See `docs/decisions.md`.
-        let Some(((outcome, caller, result, kind), app_id)) =
+        let Some(((outcome, caller, result, kind, unasked), app_id)) =
             self.attempt(sender, &request, data).await?
         else {
             return Err(ServiceError::NoSuchKey);
@@ -250,6 +251,11 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             app_id,
             &result,
         );
+        let entry = if unasked {
+            entry.with_remembered()
+        } else {
+            entry
+        };
         record_sign(&self.sink, entry, result).await
     }
 
@@ -311,6 +317,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
                 None,
                 Err(unavailable()),
                 None,
+                false,
             );
             return Ok(Some((attempt, AppIdOutcome::Undetermined)));
         };
@@ -360,18 +367,18 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
                     || self.sign_record(record, request.mechanism, data),
                 )
                 .await;
-            return (ran.outcome, Some(caller), ran.result, kind);
+            return (ran.outcome, Some(caller), ran.result, kind, ran.unasked);
         }
         let unavailable = || ServiceError::AuthorizationUnavailable;
         match self.ask(sender, who, Operation::Sign, &request.id).await {
             Ok(()) => {}
             Err(AuthError::Denied) => {
                 let denied = Err(ServiceError::PolkitDenied);
-                return (Outcome::Denied, Some(caller), denied, kind);
+                return (Outcome::Denied, Some(caller), denied, kind, false);
             }
             Err(AuthError::BadSender | AuthError::Unavailable(_)) => {
                 let outcome = Outcome::AuthorizationUnavailable;
-                return (outcome, Some(caller), Err(unavailable()), kind);
+                return (outcome, Some(caller), Err(unavailable()), kind, false);
             }
         }
         let signed = key.and_then(|record| self.sign_record(&record, request.mechanism, data));
@@ -380,7 +387,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         } else {
             Outcome::SigningFailed
         };
-        (outcome, Some(caller), signed, kind)
+        (outcome, Some(caller), signed, kind, false)
     }
 
     /// One polkit question about a `Sign`, with the details of `operation`.

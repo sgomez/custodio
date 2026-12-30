@@ -35,7 +35,7 @@ const GOOD: &str = "snap.firefox.firefox (enforce)";
 const P256_P12: &[u8] = include_bytes!("fixtures/p256.p12");
 const RSA_P12: &[u8] = include_bytes!("fixtures/rsa2048.p12");
 const PASSWORD: &str = "test-password";
-const UID: u32 = 4001;
+pub(crate) const UID: u32 = 4001;
 const OTHER_UID: u32 = 4002;
 const SENTINEL_P12: &[u8] = include_bytes!("fixtures/p256-sentinel.p12");
 
@@ -53,7 +53,7 @@ fn own_pidfd() -> Result<OwnedFd, Box<dyn Error>> {
     pidfd_of(std::process::id())
 }
 
-fn pidfd_of(pid: u32) -> Result<OwnedFd, Box<dyn Error>> {
+pub(crate) fn pidfd_of(pid: u32) -> Result<OwnedFd, Box<dyn Error>> {
     let pid = rustix::process::Pid::from_raw(i32::try_from(pid)?).ok_or("pid 0")?;
     Ok(rustix::process::pidfd_open(
         pid,
@@ -93,7 +93,7 @@ pub(crate) struct Rig {
     next: Arc<Mutex<Creds>>,
     script: Arc<Mutex<VecDeque<Answer>>>,
     calls: Arc<Mutex<Vec<Call>>>,
-    sink: Arc<MemorySink>,
+    pub(crate) sink: Arc<MemorySink>,
 }
 
 #[derive(Default)]
@@ -106,6 +106,8 @@ pub(crate) struct Options {
     garbled: bool,
     failing_sink: bool,
     sentinel: bool,
+    /// Keys `ec` and `ec2` are `15s`; the shared table is this one (a test gives it a clock).
+    pub(crate) remembered: Option<Arc<custodiod::remembered::Remembered>>,
 }
 
 impl Rig {
@@ -113,8 +115,16 @@ impl Rig {
         let bus = Bus::start()?;
         let tmp = tempfile::tempdir()?;
         let store = Arc::new(KeyStore::open(tmp.path().join("keys"))?);
-        store.put(&p12_record(UID, "ec", P256_P12)?)?;
+        let policy = if options.remembered.is_some() {
+            custodiod::store::Policy::Fifteen
+        } else {
+            custodiod::store::Policy::Always
+        };
+        store.put(&p12_record(UID, "ec", P256_P12)?.with_policy(policy))?;
         store.put(&p12_record(UID, "rsa", RSA_P12)?)?;
+        if options.remembered.is_some() {
+            store.put(&p12_record(UID, "ec2", P256_P12)?.with_policy(policy))?;
+        }
         store.put(&p12_record(OTHER_UID, "theirs", P256_P12)?)?;
         if options.sentinel {
             store.put(&p12_record(UID, "sentinel", SENTINEL_P12)?)?;
@@ -163,6 +173,10 @@ impl Rig {
             sink: sink_dyn,
             key_creds: Some(creds),
             tpm: Arc::new(NoTpm),
+            remembered: options
+                .remembered
+                .clone()
+                .unwrap_or_else(custodiod::remembered::Remembered::new),
         };
         let seam = Arc::clone(&next);
         let service = Service::new(store, Arc::new(|_| {}))
@@ -207,7 +221,7 @@ impl Rig {
             .extend(answers.iter().copied());
     }
 
-    fn peer_is(&self, uid: u32, pid: u32, pidfd: OwnedFd) {
+    pub(crate) fn peer_is(&self, uid: u32, pid: u32, pidfd: OwnedFd) {
         *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Creds { uid, pid, pidfd };
     }
 
@@ -277,7 +291,7 @@ const DENIED: &str = "com.rfirma.Custodio1.Error.PolkitDenied";
 const UNAVAILABLE: &str = "com.rfirma.Custodio1.Error.AuthorizationUnavailable";
 const NO_KEY: &str = "com.rfirma.Custodio1.Error.NoSuchKey";
 
-fn sleeper() -> Result<Child, Box<dyn Error>> {
+pub(crate) fn sleeper() -> Result<Child, Box<dyn Error>> {
     Ok(Command::new("sleep").arg("600").spawn()?)
 }
 
