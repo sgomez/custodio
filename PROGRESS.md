@@ -129,3 +129,4 @@ with an empty context.
 ### 2026-12-30 — F237 — attempt 4 (findings fix)
 - Done: the six findings: failed signature under an approval (marked, counts), unknown stored policy asks every time, delete runs while a dialog is held, no `signed` entry for the waiting call of an exiting process, marks on B/C after a denial, signatures verified against the certificate. Moved restart/held-clock/drop tests to `remembered_sign/dialogs.rs` for the size gate. 38 `remembered_sign::` tests and `just quick` pass.
 - Next: `just api-contract`, `scripts/test-e2e-catalog.sh`, `just fixture-seams`, `just mutants-diff F237` (not yet run this attempt).
+- Passed on the findings-fix commit: `just api-contract`, `scripts/test-e2e-catalog.sh`, `just fixture-seams`, `just mutants-diff F237` (96 mutants, 61 caught, 35 unviable, 0 survivors).
