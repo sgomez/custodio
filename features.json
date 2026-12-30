@@ -139,7 +139,7 @@
         "F239"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^sign_batch::/)' && just api-contract && scripts/test-docs-api.sh && just bus-policy && just fixture-seams && just mutants-diff F240",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F241",
