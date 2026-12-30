@@ -20,6 +20,7 @@ pub mod import;
 mod offload;
 pub mod peer_label;
 pub mod polkit;
+pub mod program;
 pub mod sign;
 pub mod snap_socket;
 pub mod startup;
