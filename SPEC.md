@@ -129,8 +129,10 @@ running it or reading the source, never from a guess, and each goes into `docs/f
 2. **Forgery.** For each of the three agents, which characters and lengths in a substituted value can change how the rest of
    the dialog reads. Cover markup (KDE's agent is Qt; check whether its labels interpret rich text), line breaks, C0 and C1
    control characters and terminal escape sequences (`pkttyagent` writes to a terminal), the bidirectional controls,
-   combining characters and length (wrapping, truncation, pushing the buttons or the program's name out of sight). The
-   result is the allowed set and the length bound of Design 2.
+   combining characters, `$` and `$(…)` (polkit's own substitution, also inside an inserted value) and length (wrapping,
+   truncation, pushing the buttons or the program's name out of sight). The result is the allowed set and the length bound
+   of Design 2. The set must include the precomposed Latin letters with diacritics (`á`, `ñ`, `ü`, `ç`…), spaces and the
+   usual punctuation of a file name; if an agent cannot show them safely, a person decides before the title is built.
 3. **Batch time.** How long the signing of a batch takes with a `tpm` key, RSA 2048 and P-256. Measure on a virtual TPM and
    on at least one hardware TPM (the machine of F111, if available), and compare with the usual D-Bus client timeout (25 s
    in libdbus, sd-bus and GDBus). The client's timeout also covers the time the person takes to answer the dialog, so the
@@ -189,7 +191,8 @@ cleaning, and every value has the bound from the investigation.
   agents. A program name that fails them is shown as unknown.
 - **The title** of a batch is the client's text. A title that fails the allowed set or the length bound rejects the call
   as `InvalidArgs` before the dialog; the service never rewrites it. The length bound is at most 80 characters, lower if
-  the investigation says so. The title is shown as a quotation attributed to the program (for example: *the program
+  the investigation says so. `docs/api.md` gives the set and the bound, so that a client can prepare a title that passes
+  or send none. The title is shown as a quotation attributed to the program (for example: *the program
   "rfirma" says it is "Contrato de alquiler"*), never as Custodio's own statement. The empty title means none, and then the
   dialog shows no title line.
 - The policy file's `<message>` of each action stays a correct, complete sentence. It is what a platform on the fallback
@@ -238,6 +241,8 @@ where it fails as an unknown method like every other method there.
   recorded as signed. The title is never written to the journal.
 - **The rest of the service keeps serving** while a batch signs. Other callers' requests may wait for the TPM, as they do
   behind a single `Sign`, but the bus stays responsive.
+- **The client's timeout** also runs while the person answers the dialog, so `docs/api.md` tells clients to call with a
+  longer timeout than the 25 s default, and what happens to a batch whose client stopped waiting.
 - `custodio-client` and `docs/api.md` gain the method; `just api-contract` covers it. The PKCS#11 module does not use it.
 
 ### 5. A confirmation policy per key
@@ -245,10 +250,13 @@ where it fails as an unknown method like every other method there.
 Each key has a policy, `always` or `15s`. Prior art: the YubiKey "cached" touch policy (one touch is accepted for 15 s),
 which is per key, not per program.
 
-- **Storage.** The policy is part of the key's record in the state directory and survives restarts and package upgrades.
-  A record written by an earlier version, or with no policy, reads as `always`. A record whose policy is unreadable or
-  unknown reads as `always` and is journalled; it is never read as `15s`. A new import is `always`. A deleted key's policy
-  goes with it.
+- **Storage.** The policy is stored with the key in the state directory and survives restarts and package upgrades.
+  A key written by an earlier version, or with no policy, reads as `always`. A policy that is unreadable or unknown reads
+  as `always` and is journalled; it is never read as `15s`, and it never makes the key unusable. A new import is `always`.
+  A deleted key's policy goes with it, and a new key with the same id does not inherit it.
+  Today's record reader refuses a version or trailing bytes it does not know, so a key in `always` keeps exactly the bytes
+  that v0.10.0 writes and reads. How a `15s` policy is stored is the builders' choice; the documents say what v0.10.0 does
+  with such a key after a downgrade, checked by running it, and that setting `always` first avoids any problem.
 - **Belongs to the key, not to a program.** The service cannot tell a native browser reliably, so it never chooses the
   policy by program.
 - **Behaviour of `15s`.**
@@ -259,8 +267,10 @@ which is per key, not per program.
   - Signing never extends the time.
   - The time is measured on a clock that keeps running during suspend, so a suspend never extends it.
   - An approval covers at most 6 signatures in total, the approved one included. Every attempt under it counts, failed ones
-    too. This value is proposed for the person approving this spec to confirm: the measurements show two or three signatures
-    per load and F225 saw four, so 6 covers one page load with a margin and not two.
+    too. This value is proposed for the person approving this spec to confirm: Firefox opens at
+    most 6 HTTP/1.1 connections to one server by default (`network.http.max-persistent-connections-per-server`), and each
+    signs once. The measurements show two or three signatures per load and F225 saw four, so a quick reload may fit in the
+    same approval.
 - **Same process.** The process is the one the service pins for the request (the bus's `ProcessFD`, or the socket peer's
   pidfd), never a pid alone. It is compared in a way that a reused pid cannot match. For a Flatpak it is the app's
   `xdg-dbus-proxy`. A new D-Bus connection or socket connection from the same process still matches, because Firefox
@@ -274,8 +284,12 @@ which is per key, not per program.
 
   Remembered approvals live only in the service's memory, are never written to disk, and are never shared between keys or
   processes.
-- **What always asks:** another process, another key, any operation other than `Sign` (`SignBatch` included), and a `Sign`
-  that arrives while the first `Sign`'s dialog is still open (no remembered approval exists until polkit approves). A
+- **A `Sign` that arrives while a dialog is open** for the same pinned process and the same `15s` key waits for its result
+  instead of showing a second dialog. If that `Sign` is approved and signs, the waiting ones use the remembered approval,
+  within its time and count. Otherwise nothing was approved for them: they ask, one dialog at a time, and the first
+  approval serves those still waiting. A waiting call never delays another process, key or operation, and ends without
+  signing if its process exits.
+- **What always asks:** another process, another key, and any operation other than `Sign` (`SignBatch` included). A
   denied, cancelled or unavailable dialog remembers nothing and ends nothing that exists.
 - **Changing the policy** is a new D-Bus method on the bus, taking the key id and the policy. `ImportP12` and `ListKeys`
   keep their signatures, so the policy is read by a further new read-only method that asks no polkit, like `ListKeys`.
@@ -330,8 +344,8 @@ M9 adds, all blocking:
   - cleaning and the bounds (title rejected, name made unknown);
   - the message built for each operation and policy;
   - `SignBatch` argument checks and the order of checks;
-  - the policy record (absent, old, unknown, each value);
-  - the remembered approval's state machine: time, count, the same process versus another, key, operation, denial, every
+  - the stored policy (absent, old, unknown, each value), and that a key in `always` has the bytes of v0.10.0;
+  - the remembered approval's state machine: calls waiting for an open dialog, time, count, the same process versus another, key, operation, denial, every
     event that ends it, and a clock that is controllable in tests. Seams that control the clock never ship, as in M7.
 - **Fuzzing** of the cleaning of the program name and the title, with a property that nothing outside the allowed set or
   over the bound ever reaches polkit's details.
@@ -353,10 +367,12 @@ M9 adds, all blocking:
 
 ## Scope
 
+Built in this order. The batch goes last because nothing uses it until rFirma does.
+
 - The investigation of Design 0 and its findings.
 - Program identification and the per-request dialog for every action.
-- `SignBatch` with its action, bound, journal and documents.
 - The per-key confirmation policy: storage, the remembered approval, its action, the bus methods, the journal, the CLI.
+- `SignBatch` with its action, bound, journal and documents.
 - The rewording and documents of Design 6.
 - The manual acceptance on GNOME and KDE.
 
@@ -396,6 +412,9 @@ Automated:
      all, whichever comes first;
    - then it asks;
    - each signature made without asking is marked in the journal.
+
+   Three `Sign` calls of one process sent at once show one dialog if it is approved. If it is denied, the denied call fails
+   and the other two ask for themselves.
 8. A remembered approval is not used by another process (another process of the same user included), by another key, or
    by `SignBatch`, delete, replace or import. It ends at once when the key's policy changes, the key is deleted or its
    certificate replaced, the process exits, or the service restarts. A denied dialog remembers nothing.
@@ -416,8 +435,7 @@ Manual, by a person, each with a form recording the versions and the line on the
 14. **GNOME (Fedora 44).** Signing from native Firefox at client.badssl.com and from a D-Bus client (`busctl` or `gdbus`,
     `Sign` and `SignBatch` of three hashes), the person reads in each dialog the program and the key. The batch dialog says 3
     and its title as the program's words, and the three signatures verify.
-15. **KDE Plasma** (a supported distribution, see Open questions). The same as 14, with the Firefox that system ships
-    (Flatpak on Bazzite).
+15. **KDE Plasma (Bazzite).** The same as 14, with its Flatpak Firefox.
 16. **The `15s` policy in Firefox.** With a `15s` key, loading client.badssl.com asks once when the page loads within the
     time. A reload after the 15 seconds asks again. With the key set back to `always`, every signature asks. The person
     records the number of dialogs and of journal entries marked as made without asking.
@@ -441,14 +459,11 @@ The idea proposes these and this spec adopts them; approving the spec confirms t
 
 - **Whether the variable message works everywhere.** Settled by Design 0.1 on each supported version. Where it does not, a
   person decides whether the fixed fallback is enough.
-- **The allowed character set and the length bound** for inserted values, in particular whether non-ASCII letters (needed
-  for Spanish titles such as "Contrato de alquiler – Peñíscola") can be allowed safely in KDE's agent and `pkttyagent`.
-  Settled by Design 0.2; until then the conservative answer is printable ASCII without markup characters.
-- **What native Firefox's process name is** at the moment it signs (the module may run in the parent process or another
-  one, and the name is truncated by the kernel). Settled by acceptance 14; if it is unhelpful, the dialog still says
-  "the program …" truthfully, and a better source without new privilege is a later question.
-- **Which KDE system to use for acceptance 15**: Bazzite (KDE by default, Flatpak Firefox) or Fedora 44 KDE. Settled by
-  which lab VM is available; either satisfies the goal.
+- **The exact allowed character set and the length bound** for inserted values. Latin letters with diacritics are required
+  (a title such as "Contrato Peñíscola.pdf" must not make a batch fail); what else is allowed is settled by Design 0.2. If
+  an agent cannot show those letters safely, a person decides.
+- **What native Firefox's process name is** when it signs. Expected `firefox`: the snap's signing process had that name in
+  F188, and so has the parent process of the native Firefox 162 on Ubuntu 26.04. Confirmed by acceptance 14.
 - **Whether the dialog should also show the certificate's subject** next to the key id. It would help a person with
   several certificates, but it is text chosen by whoever made the `.p12`, so it needs the same cleaning. Left out of M9;
   settled by a person after reading the forgery finding.
