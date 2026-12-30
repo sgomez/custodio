@@ -68,7 +68,7 @@
         "F229"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^policy_store::/)' && scripts/test-e2e-catalog.sh && just mutants-diff F234 && grep -q '^## F234' docs/findings/F234.md && grep -qF 'v0.10.0' docs/findings/F234.md && grep -qF '(findings/F234.md)' docs/findings.md",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F235",
