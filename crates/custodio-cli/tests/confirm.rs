@@ -517,3 +517,22 @@ fn a_policy_that_cannot_be_read_is_unknown_never_always() {
         "{view}"
     );
 }
+
+#[test]
+fn a_failure_reads_as_a_sentence_naming_the_key_with_its_id_escaped() {
+    let failure = custodio_cli::ConfirmFailure {
+        id: "a\nb".into(),
+        failure: ServiceFailure::PolkitDenied,
+    };
+    assert_eq!(
+        failure.to_string(),
+        format!(
+            "the policy of 'a\\x0ab' was not changed: {}",
+            ServiceFailure::PolkitDenied
+        )
+    );
+    assert_eq!(
+        CliError::Confirm(failure).to_string(),
+        "custodio: the policy of 'a\\x0ab' was not changed: not authorized"
+    );
+}
