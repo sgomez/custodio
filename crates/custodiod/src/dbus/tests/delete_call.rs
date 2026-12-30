@@ -231,6 +231,11 @@ fn a_removal_that_fails_leaves_the_key_unusable_for_sign_and_list() -> R {
     );
     let signed = zbus::block_on(service.sign_call(Some(":1.1"), "k", CKM_ECDSA, 0, 0, b"x"));
     assert_eq!(signed, Err(ServiceError::NoSuchKey));
+    // The policy methods treat it as missing too.
+    let read = zbus::block_on(service.key_policy_call(Some(":1.1"), "k"));
+    assert_eq!(read, Err(ServiceError::NoSuchKey));
+    let set = guarded(service.set_key_policy_call(Some(":1.1"), "k", "15s"));
+    assert_eq!(set, Err(ServiceError::NoSuchKey));
     assert_eq!(r.sink.entries().len(), 0);
     Ok(())
 }

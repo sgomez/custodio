@@ -30,7 +30,10 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::sync::Arc;
 
-use custodio_client::{BUS_NAME, ERROR_NAMES, KNOWN_KINDS, MAX_CERT_LEN, MAX_P12_LEN, OBJECT_PATH};
+use custodio_client::{
+    BUS_NAME, ERROR_NAMES, KNOWN_KINDS, MAX_CERT_LEN, MAX_P12_LEN, METHOD_KEY_POLICY,
+    METHOD_SET_KEY_POLICY, OBJECT_PATH, POLICIES,
+};
 use custodiod::audit::MemorySink;
 use custodiod::error::ServiceError;
 use custodiod::storage::UnknownReason;
@@ -483,3 +486,34 @@ fn edited_copies_of_the_document_fail() -> Result<(), Box<dyn Error>> {
 
 #[path = "api_contract/socket.rs"]
 mod socket;
+
+#[test]
+fn the_clients_policy_constants_match_the_live_service() -> Result<(), Box<dyn Error>> {
+    let live = sources()?.introspection;
+    for (method, args) in [
+        (METHOD_SET_KEY_POLICY, ["in id s", "in policy s"].as_slice()),
+        (METHOD_KEY_POLICY, ["in id s", "out #1 s"].as_slice()),
+    ] {
+        assert!(
+            live.contains(&format!("method {method}")),
+            "no method {method}"
+        );
+        for arg in args {
+            let (dir, rest) = arg.split_once(' ').ok_or("bad arg")?;
+            let (name, sig) = rest.split_once(' ').ok_or("bad arg")?;
+            let item = if dir == "out" {
+                format!("method {method} out {name} {sig}")
+            } else {
+                format!("method {method} in {name} {sig}")
+            };
+            assert!(live.contains(&item), "missing {item:?} in {live:?}");
+        }
+    }
+    // Every value the client lists is a policy the service takes, and it reads back as itself.
+    for value in POLICIES {
+        let policy = custodiod::store::Policy::from_wire(value).ok_or("value not accepted")?;
+        assert_eq!(policy.wire(), value);
+    }
+    assert_eq!(POLICIES.len(), 2);
+    Ok(())
+}

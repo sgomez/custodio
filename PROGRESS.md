@@ -102,3 +102,9 @@ with an empty context.
 ### 2026-12-30 — F236 — attempt 2
 - Done: fixed NEXT_FINDINGS: `scripts/docs_api_run.py` read journal outcome names only from `audit.rs` and `audit/operation.rs`; they now also come from `audit/operation_outcomes.rs` (`PurgeOutcome`, `PolicyOutcome`), so `changed` and `purged` match `docs/audit.md`. `scripts/test-docs-api.sh`, `scripts/test-e2e-catalog.sh`, `just bus-policy` and `just quick` pass. No product code changed, so the attempt 1 mutants run (60 mutants, none missed) still holds.
 - Next session should: run the verify.
+
+### 2026-12-30 — F236 — attempt 3
+- Done: fixed NEXT_FINDINGS: `api_contract::the_clients_policy_constants_match_the_live_service` compares `METHOD_SET_KEY_POLICY` / `METHOD_KEY_POLICY` and their argument signatures (`ss→`, `s→s`) with the live introspection, and checks every `POLICIES` entry parses and round-trips through `Policy::wire`. `a_removal_that_fails_…` now also asserts both policy methods give `NoSuchKey` for an unusable key (the `is_unusable` branch).
+- Not done on purpose: the "Sign still asks after a denial" check (evaluator note 3: proves nothing before F237). The catalog bodies of other operations were shortened for the 5000-token gate (attempt 1 decision).
+- `just quick` passes. Product code is unchanged, so the attempt 1 mutants run (60 mutants, none missed) still holds.
+- Next session should: run the verify.
