@@ -44,3 +44,15 @@ with an empty context.
 - Decisions: a label starting `snap.` that is structurally valid enforce but has no app part, an empty app, an empty or bad name, or a space inside → Unknown (claim without a usable name); `snap.foo.` and `snap.foo` too. `AppIdOutcome::Undetermined` → Unknown (no `comm`); `None` → `comm`.
 - `just mutants-diff F231`: 21 mutants, 15 caught, 6 unviable, none survived.
 - Next session should: run the verify; F232 wires `identify` into the requests.
+
+### 2026-12-30 — F232 — attempt 1
+- Done: `Authorizer`/`ProcessAuthorizer` take `&Details`; sign (bus, snap socket), delete, replace and import send the F230 details
+  with the F231 program. `CallerCredentials::pinned_with_label` (default: no label; `BusCredentials` reads `LinuxSecurityLabel` in
+  the same `GetConnectionCredentials` call). `Identifier::identify_after` takes the lookup already made (the source is asked once per
+  call, for the journal and the name; `NoSource` fills the identifier's slot). New files `dbus/who.rs`, `dbus/request.rs` (split of
+  `dbus.rs` for the size gate; both in the `mutants` recipe). 12 `dialog_details::` tests; scripted polkits record details.
+- Decisions: a caller with no pinned pidfd is Unknown; the snap socket names only from its label (Firefox snap is the only
+  admitted label, so it is always `Snap(firefox)`): amendment commit drops the "Unknown on the snap socket" half of the matrix.
+  Real-`comm` tests use a re-executed copy of the test binary that writes `/proc/self/comm` (other processes' `comm` is not writable).
+- `just quick`, `just api-contract` pass. `just mutants-diff F232`: 78 mutants, 57 caught, 21 unviable, none survived, 5 min.
+- Next session should: run the verify.
