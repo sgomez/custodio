@@ -85,3 +85,10 @@ with an empty context.
 - Decisions (docs/decisions.md): policy in the record, not a sibling file. Downgrade (docs/findings/F234.md): v0.10.0 `ListKeys` fails `Internal` for the whole owner while a `15s` key exists, that key never signs, delete works, this build reads both keys again. A person may want to weigh this against the sibling-file option before F235 ships `15s`.
 - `just quick` green; `just mutants-diff F234`: 61 mutants, 47 caught, 14 unviable, none missed; catalog script and the verify greps pass.
 - Next session should: run the verify.
+
+### 2026-12-30 — F235 — attempt 1
+- Done: `remembered.rs` (`Table<C: Clock>`: `decide` → `Sign`/`Ask(DialogId)`/`AskOnly`/`Wait(Ticket)`; `finish(dialog, Outcome)` and `process_exited` return `Wakeup`s; `key_deleted`, `certificate_replaced`, `policy_changed`) and `remembered/clock.rs` (`Clock`, `BootClock` reading `CLOCK_ID = Boottime`, the one place that names the clock). 37 `remembered::` tests on a manual clock in `tests.rs`, `#[cfg(test)]` only, so it is not in the release build (cfg review, no `nm` check). `rustix` gained the `time` feature. Both files are in the `mutants` line.
+- Decisions: an attempt is counted when `decide` returns `Sign`, whatever the signature does later. A dialog open while its key is deleted, replaced or changes policy remembers nothing when it ends (marked stale). A dialog of an exited process is dropped; its late `finish` is a no-op. Waiters are served in order: the ones the approval covers sign, the first beyond it asks, the rest wait for that dialog. The module takes no policy: F237 must never pass an `always` key to `decide`. No `abandon(ticket)` for a waiter whose caller disconnects: F237 may need it, since a drained waiter would burn one count.
+- The production-clock test proves the reading path only (before ≤ direct BOOTTIME ≤ after); BOOTTIME vs MONOTONIC is proven by review of `CLOCK_ID`.
+- `just quick` green; `just mutants-diff F235`: 49 mutants, 43 caught, 6 unviable, none missed.
+- Next session should: run the verify.

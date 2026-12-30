@@ -40,7 +40,7 @@ rsa = { version = "=0.10.0", default-features = false, features = [
   "pkcs1v15",
   "hazmat",
 ] }
-rustix = { version = "1.1.6", features = ["event", "fs", "process"] }
+rustix = { version = "1.1.6", features = ["event", "fs", "process", "time"] }
 sd-listen-fds = "0.2.0"
 sec1 = { version = "0.8.1", default-features = false, features = ["der"] }
 secrecy = "0.10.3"
