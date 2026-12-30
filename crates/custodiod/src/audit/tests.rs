@@ -602,3 +602,22 @@ mod transport {
         }
     }
 }
+
+#[test]
+fn journal_sink_sends_the_policy_fallback_entry() -> TestResult {
+    let (_d, path, s) = socket()?;
+    JournalSink::new(&path).record_policy_fallback(
+        1000,
+        "k-1",
+        crate::store::PolicyFault::Unknown,
+    )?;
+    let expected = b"MESSAGE=key k-1 of owner 1000: stored policy unknown, read as always\n\
+MESSAGE_ID=a99eaaba746a475bbb41680f4a5b3ed2\n\
+PRIORITY=4\n\
+SYSLOG_IDENTIFIER=custodiod\n\
+CUSTODIO_OWNER_UID=1000\n\
+CUSTODIO_KEY_ID=k-1\n\
+CUSTODIO_POLICY_FAULT=unknown\n";
+    assert_eq!(recv(&s)?, expected);
+    Ok(())
+}

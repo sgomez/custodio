@@ -79,3 +79,9 @@ with an empty context.
 - `just quick`, `scripts/test-e2e-dialog.sh`, `just e2e-cases <t> 'dialog-*'` on debian13, ubuntu2604, fedora44, alma10, arch all passed (wall of the command incl. setup: 29, 29, 93, 49, 59 s; the step itself ~17 s on debian13, within the 20–40 s plan). Condensed `docs/findings.md` and `e2e/guest.sh` to pass the file-size gate.
 - Batch and title e2e cases belong to F234 onwards: their contracts must take them over.
 - Next session should: run the verify.
+
+### 2026-12-30 — F234 — attempt 1
+- Done: `store/policy.rs` (`Policy`, `PolicyFault`), record version 2 for `15s` (v1 `always` keeps the v0.10.0 bytes, fixtures `tests/fixtures/v0.10.0-*.record` written by v0.10.0), `Record::{policy, policy_fault, with_policy}`, `MAX_FILE`; `audit/policy.rs` (new `MESSAGE_ID` a99eaaba…, `record_policy_fallback` on the sinks, reported on both Sign paths, once per read), catalog both entries, `docs/audit.md` section, docs tests, `AuditError` moved to `audit/error.rs` (size gate), `scripts/test-e2e-catalog.sh` expects six other ids. 11 store unit tests, 7 `policy_store::` tests.
+- Decisions (docs/decisions.md): policy in the record, not a sibling file. Downgrade (docs/findings/F234.md): v0.10.0 `ListKeys` fails `Internal` for the whole owner while a `15s` key exists, that key never signs, delete works, this build reads both keys again. A person may want to weigh this against the sibling-file option before F235 ships `15s`.
+- `just quick` green; `just mutants-diff F234`: 61 mutants, 47 caught, 14 unviable, none missed; catalog script and the verify greps pass.
+- Next session should: run the verify.

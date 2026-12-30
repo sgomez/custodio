@@ -318,6 +318,8 @@ fn the_bounds_have_their_documented_values() {
         8 + 1 + 1 + 4 + 1 + 64 + 4 + cert + 4 + 16384
     );
     assert_eq!(record::MAX_CREDENTIAL, 16384);
+    // The largest file is a record and a policy trailer of a length byte and 8 bytes.
+    assert_eq!(record::MAX_FILE, record::MAX_RECORD + 9);
     assert_eq!(record::MAX_PARENT_NAME, 68);
     // A TPM key (name length, name, blob with its two sizes) always fits the protected bound.
     const {
@@ -406,6 +408,19 @@ fn the_bounds_are_inclusive() {
     assert_eq!(bytes.len(), record::MAX_RECORD);
     assert_eq!(Record::decode(&bytes).unwrap(), biggest);
     assert_eq!(at(1).unwrap_err(), RecordError::Oversized(Field::Protected));
+    // The same record as `15s` is the bound and the trailer, and is read back.
+    let fifteen = biggest.clone().with_policy(crate::store::Policy::Fifteen);
+    let bytes = fifteen.encode().unwrap();
+    assert_eq!(bytes.len(), record::MAX_RECORD + 4);
+    assert_eq!(Record::decode(&bytes).unwrap(), fifteen);
+    // Exactly the largest file is not "oversized" (here: no magic), one byte more is.
+    let mut zeros = vec![0; record::MAX_FILE];
+    assert_eq!(Record::decode(&zeros), Err(RecordError::BadMagic));
+    zeros.push(0);
+    assert_eq!(
+        Record::decode(&zeros),
+        Err(RecordError::Oversized(Field::Record))
+    );
     // A parent name of exactly the bound is stored and read back; one byte more is refused.
     let blob = tpm_blob();
     let named = |len: usize| {
