@@ -19,6 +19,11 @@ for v in CUSTODIO_FIXTURE_ROOT CUSTODIO_FIXTURE_EUID CUSTODIO_FIXTURE_FAIL; do
     if out=$("$GATE" "$tmp/seam" 2>&1); then bad "a binary with $v passed"; elif ! grep -q "$v" <<< "$out"; then bad "the message for $v does not name it: $out"; fi
 done
 
+for v in CUSTODIOD_TEST_SNAP_DIR custodiod-test-seam-marker; do
+    { cat "$tmp/clean"; printf '\0%s\0' "$v"; head -c 64 /dev/urandom; } > "$tmp/seam"
+    if out=$("$GATE" "$tmp/seam" 2>&1); then bad "a binary with $v passed"; elif ! grep -q -- "$v" <<< "$out"; then bad "the message for $v does not name it: $out"; fi
+done
+
 # ---- trees
 fresh() { # NAME: a copy of data/, packaging/ and the manifests under $tmp/NAME
     local f
@@ -50,4 +55,9 @@ append "variable named in a shipped file" data/custodio.service 'Environment=CUS
 append "feature named in a packaging file" packaging/nfpm.yaml '# cargo build --features fixture-root' 'must not ship'
 expect_fail "normal dependency feature" $C 's|^zeroize = "1.9.1"|zeroize = "1.9.1"\ncustodio-x = { path = ".", features = ["fixture-root"] }|' 'outside \[dev-dependencies\]'
 expect_fail "default feature" $C 's|^\[dependencies\]|[features]\ndefault = ["fixture-root"]\n\n[dependencies]|' 'outside \[dev-dependencies\]'
+D=crates/custodiod/Cargo.toml
+append "test-seam named in a shipped file" data/custodio.service 'Environment=CUSTODIOD_FEATURES=test-seam' 'must not ship'
+append "marker named in a packaging file" packaging/nfpm.yaml '# custodiod-test-seam-marker' 'must not ship'
+expect_fail "test-seam as a normal dependency feature" $D 's|^zeroize = "1.9.1"|zeroize = "1.9.1"\ncustodio-x = { path = ".", features = ["test-seam"] }|' 'outside \[dev-dependencies\]'
+expect_fail "test-seam in the default features" $D 's|^\[dependencies\]|[features]\ndefault = ["test-seam"]\n\n[dependencies]|' 'outside \[dev-dependencies\]'
 exit "$fail"

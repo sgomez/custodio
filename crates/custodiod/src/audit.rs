@@ -130,6 +130,7 @@
 //! let _: OperationEntry = "x".into();
 //! ```
 
+mod app_id_fields;
 mod cause;
 mod error;
 mod journal;
@@ -142,11 +143,13 @@ mod wire;
 
 use std::fmt;
 
-use crate::app_id::{AppId, AppIdOutcome};
+use crate::app_id::AppIdOutcome;
 use crate::sign::{Mechanism, PssHash};
 use crate::storage::StateStorage;
 use crate::store::{Kind as StorageKind, PolicyFault, valid_key_id};
 
+pub(crate) use app_id_fields::push_app_id;
+pub use app_id_fields::{APP_ID_FIELD, APP_ID_STATE_FIELD, app_id_state};
 pub use cause::{ImportCause, SignCause};
 pub use error::AuditError;
 pub use journal::{DEFAULT_JOURNAL_SOCKET, JournalSink, MAX_DATAGRAM};
@@ -554,29 +557,6 @@ pub(crate) fn push_storage(
     }
     if let Some(cause) = cause {
         f.push((CAUSE_FIELD, cause.to_owned()));
-    }
-}
-
-/// Field holding which of the three app-id cases an entry records.
-pub const APP_ID_STATE_FIELD: &str = "CUSTODIO_APP_ID_STATE";
-/// Field holding the validated flatpak app-id; only with the state `read`.
-pub const APP_ID_FIELD: &str = "CUSTODIO_APP_ID";
-
-/// Value of [`APP_ID_STATE_FIELD`] for a case.
-#[must_use]
-pub const fn app_id_state(app_id: &AppIdOutcome) -> &'static str {
-    match app_id {
-        AppIdOutcome::Read(_) => "read",
-        AppIdOutcome::None => "none",
-        AppIdOutcome::Undetermined => "undetermined",
-    }
-}
-
-/// Appends the app-id fields. The only text that goes in is an [`AppId`], which is validated.
-pub(crate) fn push_app_id(f: &mut Vec<(&'static str, String)>, app_id: &AppIdOutcome) {
-    f.push((APP_ID_STATE_FIELD, app_id_state(app_id).to_owned()));
-    if let AppIdOutcome::Read(id) = app_id {
-        f.push((APP_ID_FIELD, AppId::as_str(id).to_owned()));
     }
 }
 

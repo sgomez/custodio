@@ -1,4 +1,5 @@
 use super::*;
+use custodiod::startup::start;
 
 type TestResult = Result<(), Box<dyn Error>>;
 

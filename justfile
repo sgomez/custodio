@@ -247,6 +247,12 @@ fixture-seams:
     cargo build --locked -p custodio-cli --features fixture-root
     if scripts/check-fixture-seams.sh target/debug/custodio-cli 2> target/fixture-seams.err; then echo "fixture-seams: the check passed a build that has the seam" >&2; exit 1; fi
     for v in CUSTODIO_FIXTURE_ROOT CUSTODIO_FIXTURE_EUID CUSTODIO_FIXTURE_FAIL; do grep -q "$v" target/fixture-seams.err || { echo "fixture-seams: the check did not see $v in a build with the seam" >&2; exit 1; }; done
+    # F237: the same for custodiod, whose seam is the `test-seam` feature (the marker string and CUSTODIOD_TEST_SNAP_DIR).
+    cargo build --release --locked -p custodiod
+    scripts/check-fixture-seams.sh target/release/custodiod
+    cargo build --locked -p custodiod --features test-seam
+    if scripts/check-fixture-seams.sh target/debug/custodiod 2> target/fixture-seams-custodiod.err; then echo "fixture-seams: the check passed a custodiod that has the seam" >&2; exit 1; fi
+    for v in CUSTODIOD_TEST_SNAP_DIR custodiod-test-seam-marker; do grep -q -- "$v" target/fixture-seams-custodiod.err || { echo "fixture-seams: the check did not see $v in a custodiod with the seam" >&2; exit 1; }; done
 
 # The exposure of the service is not above 0.8 (tenths of the 0-10 score of `systemd-analyze security`: 8; lower is safer). M5's 0.7 became 0.8 when F233
 # loosened ProtectProc to `default` (docs/decisions.md); `PrivateUsers=no` on top of it is 1.0, so nothing else can be loosened.

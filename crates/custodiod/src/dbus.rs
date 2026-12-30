@@ -20,12 +20,13 @@ use crate::import::{P12Decoder, RealDecoder};
 use crate::offload::run_on_thread;
 use crate::polkit::{ACTION_ID, AuthError, Authorizer};
 use crate::program::{Identifier, NoSource};
-use crate::remembered::{Identity, Remembered, Subject, identity_of};
+use crate::remembered::{Remembered, identity_of};
 use crate::sign::Mechanism;
 use crate::storage::Diagnosis;
 use crate::store::{KeyStore, Kind as StorageKind, Policy, Record, StoreError};
 use crate::tpm::TpmAccess;
 use crate::tpm::open::NoTpm;
+use sign_kind::subject;
 
 pub use custodio_client::{BUS_NAME, OBJECT_PATH};
 pub use replace::parse_replace_request;
@@ -400,16 +401,6 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
     ) -> Result<(), AuthError> {
         let details = who.details(operation, id);
         self.authorizer.authorize(sender, ACTION_ID, &details).await
-    }
-}
-
-/// What an approval of this `Sign` matches on.
-fn subject(identity: Identity, caller: Caller, id: &str) -> Subject {
-    Subject {
-        identity,
-        uid: caller.uid,
-        owner: caller.uid,
-        key: id.to_owned(),
     }
 }
 

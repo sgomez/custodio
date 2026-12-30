@@ -272,3 +272,8 @@ Format: a title and three short bullets, a couple of lines each:
 - Decision: the policy is stored in the record. `always` is the v0.10.0 bytes (version 1, nothing added); `15s` is version 2: the same layout plus `len(u8) "15s"`. A policy that is not exactly `15s` reads as `always` and is journalled.
 - Why: one file is written atomically with the key and leaves nothing behind when an older build deletes the key, so a new key of the same id cannot inherit a policy.
 - Rejected: a sibling `.policy-<id>` file. v0.10.0 would list and sign the key as `always`, but its delete would leave the file for the next key of that id. Cost of the choice: v0.10.0's `ListKeys` fails while a `15s` key exists (`docs/findings/F234.md`).
+
+## 2026-12-30 — A caller not on pidfs is never remembered (F237)
+- Decision: the identity of a process is its pidfs inode id, given only if `fstatfs` of the pinned pidfd says `PIDFS_MAGIC`; otherwise no identity and the `Sign` of a `15s` key asks every time.
+- Why: on a kernel without pidfs inodes the number could be reused by another process, and an approval must never reach one.
+- Rejected: falling back to the pid (reusable). Cost: such a host gets no remembering at all.

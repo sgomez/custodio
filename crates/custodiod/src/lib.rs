@@ -31,3 +31,9 @@ pub mod tpm;
 
 /// Name of the service, used in logs and on the bus.
 pub const SERVICE_NAME: &str = "custodiod";
+
+/// The name `just fixture-seams` looks for in a built `custodiod`: a build with the `test-seam` feature holds it, the
+/// release build (default features) must not. `#[used]` keeps it in the binary even if nothing reads it.
+#[cfg(feature = "test-seam")]
+#[used]
+pub static TEST_SEAM_MARKER: &str = "custodiod-test-seam-marker";
