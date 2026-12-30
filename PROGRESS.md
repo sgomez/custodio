@@ -125,3 +125,7 @@ with an empty context.
 - Not done: step 2's "service restart on the same state dir" (still unticked); no test of a failed signature *under* an approval (a failed first signature opens none, tested; a key that breaks after approval needs a hook); the drop-guard tests (polkit error, client drop), the held-dialog test that advances the clock before approving, and the unit test of the identity fn noted in the contract's cost section. `just mutants-diff F237` not yet run.
 - `just quick`, `just fixture-seams`, `scripts/test-e2e-catalog.sh`, `scripts/test-check-fixture-seams.sh`, 27 `remembered_sign::` tests pass.
 - Next session should: the unticked step 2 restart test, the drop-guard and held-clock tests, then `just api-contract` and `just mutants-diff F237`.
+
+### 2026-12-30 — F237 — attempt 4 (findings fix)
+- Done: the six findings: failed signature under an approval (marked, counts), unknown stored policy asks every time, delete runs while a dialog is held, no `signed` entry for the waiting call of an exiting process, marks on B/C after a denial, signatures verified against the certificate. Moved restart/held-clock/drop tests to `remembered_sign/dialogs.rs` for the size gate. 38 `remembered_sign::` tests and `just quick` pass.
+- Next: `just api-contract`, `scripts/test-e2e-catalog.sh`, `just fixture-seams`, `just mutants-diff F237` (not yet run this attempt).

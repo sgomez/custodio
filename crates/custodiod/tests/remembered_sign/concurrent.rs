@@ -84,6 +84,19 @@ fn when_the_dialog_is_denied_the_next_waiting_call_asks_and_its_approval_serves_
         assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 2);
         assert_eq!(rig.questions(), 2);
         assert_eq!(most, 1);
+        // B signed after its own question (no mark); C was served by B's approval (marked); A's denial has none.
+        let entries = rig.sink.entries();
+        let marks = |signed: bool| {
+            let mut m: Vec<_> = entries
+                .iter()
+                .filter(|e| (e.outcome() == custodiod::audit::Outcome::Signed) == signed)
+                .map(custodiod::audit::Entry::remembered)
+                .collect();
+            m.sort_unstable();
+            m
+        };
+        assert_eq!(marks(true), [false, true]);
+        assert_eq!(marks(false), [false]);
         Ok(())
     })
 }
@@ -139,12 +152,39 @@ fn a_held_dialog_delays_no_other_key_and_a_waiting_call_ends_with_its_process() 
             finished.load(Ordering::SeqCst) == 1
         })
         .await;
+        assert!(
+            rig.sink
+                .entries()
+                .iter()
+                .all(|e| e.outcome() != custodiod::audit::Outcome::Signed),
+            "no signature was made yet"
+        );
         rig.f.hold.store(0, Ordering::SeqCst);
         wait_for("all calls done", || finished.load(Ordering::SeqCst) == 2).await;
         let _ = third.join();
         let results: Vec<_> = calls.into_iter().map(|c| c.join().unwrap()).collect();
         let failed = results.iter().filter(|r| r.is_err()).count();
         assert_eq!(failed, 1, "the waiting call failed: {results:?}");
+        Ok(())
+    })
+}
+
+#[test]
+fn a_delete_runs_to_completion_while_a_dialog_is_held() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        // The first question is held until a second one arrives; the delete is that second question and is not held.
+        rig.f.hold.store(2, Ordering::SeqCst);
+        let c = rig.f.bus.connect().await?;
+        let held = std::thread::spawn(move || {
+            zbus::block_on(sign(&c, "k", CKM_ECDSA, &digest())).map_err(|e| error_name(&e))
+        });
+        wait_for("the dialog of k", || rig.questions() == 1).await;
+        assert_eq!(rig.remembered.open_dialogs(), 1);
+        call(&rig.f.client, "DeleteKey", &("other",)).await?;
+        assert_eq!(rig.questions(), 2);
+        wait_for("the held call to end", || held.is_finished()).await;
+        assert!(held.join().unwrap().is_ok());
         Ok(())
     })
 }

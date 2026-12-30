@@ -169,6 +169,22 @@ impl Rig {
     }
 }
 
+/// Checks `signature` over the test digest against the certificate stored for key `id`.
+fn verify(rig: &Rig, id: &str, signature: &[u8]) {
+    use p256::ecdsa::signature::hazmat::PrehashVerifier;
+    use x509_cert::der::Decode;
+    let record = rig.f.store.get(uid(), id).unwrap();
+    let cert = x509_cert::Certificate::from_der(record.certificate()).unwrap();
+    let point = cert
+        .tbs_certificate()
+        .subject_public_key_info()
+        .subject_public_key
+        .raw_bytes();
+    let key = p256::ecdsa::VerifyingKey::from_sec1_bytes(point).unwrap();
+    let signature = p256::ecdsa::Signature::from_slice(signature).unwrap();
+    key.verify_prehash(&digest(), &signature).unwrap();
+}
+
 #[test]
 fn every_sign_on_an_always_key_asks() -> TestResult {
     zbus::block_on(async {
@@ -183,13 +199,32 @@ fn every_sign_on_an_always_key_asks() -> TestResult {
 }
 
 #[test]
+fn a_key_with_an_unknown_stored_policy_asks_every_time() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        // The key's file rewritten as a version 2 record whose policy is not one this service knows.
+        let path = rig.f.store.dir().join(uid().to_string()).join("k");
+        let mut bytes = rig.f.store.get(uid(), "k")?.encode()?;
+        bytes[8] = 2;
+        bytes.extend_from_slice(b"\x0330s");
+        std::fs::write(path, bytes)?;
+        for n in 1..=4 {
+            assert!(rig.sign_on_new_connection("k").await.is_ok());
+            assert_eq!(rig.questions(), n);
+        }
+        assert_eq!(rig.remembered.held(), 0);
+        Ok(())
+    })
+}
+
+#[test]
 fn the_same_process_signs_again_over_a_new_connection_without_asking() -> TestResult {
     zbus::block_on(async {
         let rig = start(Policy::Fifteen).await?;
-        assert!(rig.sign_on_new_connection("k").await.is_ok());
+        verify(&rig, "k", &rig.sign_on_new_connection("k").await?);
         assert_eq!(rig.questions(), 1);
         for _ in 0..5 {
-            assert!(rig.sign_on_new_connection("k").await.is_ok());
+            verify(&rig, "k", &rig.sign_on_new_connection("k").await?);
         }
         assert_eq!(rig.questions(), 1);
         Ok(())
@@ -447,112 +482,6 @@ fn the_exit_of_the_process_ends_its_approval() -> TestResult {
     })
 }
 
-// The fixture names the service connection `_service` because most tests never touch it; this one stops it.
-#[allow(clippy::used_underscore_binding)]
-#[test]
-fn a_service_restart_on_the_same_state_dir_forgets_the_approval() -> TestResult {
-    zbus::block_on(async {
-        let rig = start(Policy::Fifteen).await?;
-        approved(&rig).await?;
-        // The service goes away and a new one runs on the same keys, with an empty memory.
-        rig.f
-            ._service
-            .release_name(custodiod::dbus::BUS_NAME)
-            .await?;
-        let service = rig.f.bus.connect().await?;
-        let creds = rig.who.clone();
-        let object = custodiod::dbus::Custodio::new(
-            rig.f.store.clone(),
-            custodiod::polkit::PolkitAuthorizer::new(service.clone()),
-            creds,
-            Arc::new(MemorySink::default()),
-        )
-        .with_key_credentials(Arc::new(custodiod::creds::memory::MemoryCreds::host()))
-        .with_remembered(Remembered::with_clock(Arc::new(rig.clock.clone())));
-        service
-            .object_server()
-            .at(custodiod::dbus::OBJECT_PATH, object)
-            .await?;
-        service.request_name(custodiod::dbus::BUS_NAME).await?;
-        asks_next(&rig).await;
-        does_not_ask_next(&rig).await;
-        Ok(())
-    })
-}
-
-#[test]
-fn the_fifteen_seconds_start_at_the_approval_not_at_the_question() -> TestResult {
-    zbus::block_on(async {
-        let rig = start(Policy::Fifteen).await?;
-        rig.f.hold.store(usize::MAX, Ordering::SeqCst);
-        let c = rig.f.bus.connect().await?;
-        let done = Arc::new(AtomicU64::new(0));
-        let d = done.clone();
-        let call = std::thread::spawn(move || {
-            let r = zbus::block_on(sign(&c, "k", CKM_ECDSA, &digest()));
-            d.fetch_add(1, Ordering::SeqCst);
-            r.is_ok()
-        });
-        wait_for("the dialog", || rig.questions() == 1).await;
-        rig.clock.advance(Duration::from_secs(20));
-        rig.f.hold.store(0, Ordering::SeqCst);
-        wait_for("the call", || done.load(Ordering::SeqCst) == 1).await;
-        assert!(call.join().unwrap());
-        rig.clock.advance(Duration::from_millis(14_999));
-        does_not_ask_next(&rig).await;
-        rig.clock.advance(Duration::from_millis(1));
-        asks_next(&rig).await;
-        Ok(())
-    })
-}
-
-#[test]
-fn a_polkit_error_ends_the_dialog_so_the_next_sign_asks() -> TestResult {
-    zbus::block_on(async {
-        let rig = start(Policy::Fifteen).await?;
-        rig.f.set_answer(Answer::Fail);
-        assert!(rig.sign_on_new_connection("k").await.is_err());
-        assert_eq!(rig.remembered.open_dialogs(), 0);
-        rig.f.set_answer(Answer::Yes);
-        asks_next(&rig).await;
-        does_not_ask_next(&rig).await;
-        Ok(())
-    })
-}
-
-#[test]
-fn a_call_dropped_during_its_dialog_does_not_leave_the_dialog_open() -> TestResult {
-    zbus::block_on(async {
-        let rig = start(Policy::Fifteen).await?;
-        let pidfd = pidfd_of(std::process::id()).unwrap();
-        let identity =
-            custodiod::remembered::identity_of(std::os::fd::AsFd::as_fd(&pidfd)).unwrap();
-        let subject = custodiod::remembered::Subject {
-            identity,
-            uid: uid(),
-            owner: uid(),
-            key: "k".to_owned(),
-        };
-        // A dialog that never answers, as when the client's call is dropped while polkit waits.
-        let mut run = Box::pin(rig.remembered.run(
-            &subject,
-            &pidfd,
-            std::future::pending::<Result<(), custodiod::polkit::AuthError>>,
-            || Ok(Vec::new()),
-        ));
-        std::future::poll_fn(|cx| {
-            let _ = run.as_mut().poll(cx);
-            std::task::Poll::Ready(())
-        })
-        .await;
-        assert_eq!(rig.remembered.open_dialogs(), 1);
-        drop(run);
-        assert_eq!(rig.remembered.open_dialogs(), 0);
-        asks_next(&rig).await;
-        Ok(())
-    })
-}
-
 /// Waits, bounded, for `condition`, while the service (which runs on this thread) keeps being polled.
 async fn wait_for(what: &str, condition: impl Fn() -> bool) {
     let start = Instant::now();
@@ -574,6 +503,8 @@ async fn wait_for(what: &str, condition: impl Fn() -> bool) {
 
 #[path = "remembered_sign/concurrent.rs"]
 mod concurrent;
+#[path = "remembered_sign/dialogs.rs"]
+mod dialogs;
 #[path = "remembered_sign/journal.rs"]
 mod journal;
 #[path = "remembered_sign/lifecycle.rs"]

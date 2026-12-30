@@ -79,29 +79,56 @@ fn the_dialog_of_a_fifteen_second_key_says_it_is_remembered() -> TestResult {
     })
 }
 
-#[test]
-fn a_failed_first_signature_opens_no_approval() -> TestResult {
+/// A record of key `id` sealed under another key's credential name: it is read but cannot be decrypted.
+fn broken(id: &str) -> Result<custodiod::store::Record, Box<dyn std::error::Error>> {
     use custodiod::creds::{memory::MemoryCreds, seal};
     use custodiod::import::{credential_name, parse_p12};
     use custodiod::store::{Kind, Protected, Record};
+    let parsed = parse_p12(EC_P12, &secrecy::SecretString::from(PASSWORD.to_owned()))?;
+    let sealed = seal(
+        &MemoryCreds::host(),
+        &credential_name(uid(), "elsewhere"),
+        &parsed.key,
+    )?;
+    Ok(Record::new(
+        uid(),
+        id,
+        Kind::EncryptedHost,
+        &parsed.certificate,
+        Protected::from_sealed(&sealed),
+    )?
+    .with_policy(Policy::Fifteen))
+}
+
+#[test]
+fn a_failed_signature_under_an_approval_is_marked_and_still_counts() -> TestResult {
     zbus::block_on(async {
         let rig = start(Policy::Fifteen).await?;
-        // A key sealed under another key's credential name: it is read but cannot be decrypted.
-        let parsed = parse_p12(EC_P12, &secrecy::SecretString::from(PASSWORD.to_owned()))?;
-        let sealed = seal(
-            &MemoryCreds::host(),
-            &credential_name(uid(), "elsewhere"),
-            &parsed.key,
-        )?;
-        let record = Record::new(
-            uid(),
-            "bad",
-            Kind::EncryptedHost,
-            &parsed.certificate,
-            Protected::from_sealed(&sealed),
-        )?
-        .with_policy(Policy::Fifteen);
-        rig.f.store.put(&record)?;
+        approved(&rig).await?; // signatures 1 and 2
+        let good = rig.f.store.get(uid(), "k")?;
+        rig.f.store.remove(uid(), "k")?;
+        rig.f.store.put(&broken("k")?)?;
+        assert!(rig.sign_on_new_connection("k").await.is_err()); // signature 3, fails
+        assert_eq!(rig.questions(), 1);
+        let entry = rig.sink.entries().pop().unwrap();
+        assert_eq!(entry.outcome(), custodiod::audit::Outcome::SigningFailed);
+        assert!(entry.remembered());
+        rig.f.store.remove(uid(), "k")?;
+        rig.f.store.put(&good)?;
+        // Signatures 4, 5 and 6 are still covered; the failed one used a place, so the 7th asks.
+        for _ in 0..3 {
+            does_not_ask_next(&rig).await;
+        }
+        asks_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_failed_first_signature_opens_no_approval() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        rig.f.store.put(&broken("bad")?)?;
         assert!(rig.sign_on_new_connection("bad").await.is_err());
         assert!(rig.sign_on_new_connection("bad").await.is_err());
         // Nothing was remembered: the second call asked again, and neither entry is marked.
