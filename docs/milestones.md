@@ -156,6 +156,7 @@ several documents shows one dialog for each. Scope in `IDEA.md` until the spec i
 - The dialog names the calling program, as a hint and not as proof, and the key.
 - `SignBatch` (issue #71): a closed list of hashes with one approval; the dialog says how many.
 - An optional title from the client in a batch, shown as the client's word.
+- A confirmation policy per key: `always` (default) or `15s`, which remembers an approval for the same process and key.
 - To verify first: a message per request through polkit's details (`polkit.message`) for a caller that is
   not root, how the GNOME, KDE and text agents show it, and that untrusted text cannot forge it.
 
@@ -167,13 +168,6 @@ several documents shows one dialog for each. Scope in `IDEA.md` until the spec i
   says that a restart is needed.
 - **Chromium and Thunderbird snaps:** the same snapd rules should let them use a socket of their own
   in `/run/snap.<snap>/` (inferred, `docs/reports/firefox-snap.md`); M6 ships only Firefox.
-- **Several dialogs per page in TLS client authentication:** correct by design, but tiring on real
-  sites. Each new TLS connection signs once; over HTTP/1.1 Firefox opens several in parallel (page,
-  favicon, assets), so client.badssl.com asked for the finger several times in F211, where HTTP/2 would
-  ask once. Firefox 162 signs as often with a key of its own store, silently: three full handshakes per load of
-  client.badssl.com, none resumed though the server allows it (measured 2026-12-29). `network.http.max-persistent-connections-per-server=1` reduces it, at
-  the cost of every site. A short grace window, scoped to one client process and one key, would conflict
-  with "never cache an authorization": a decision for the person, not a build session.
 - **Snap and systemd-sysext** packages.
 - **More key types:** RSA 3072/4096, P-384.
 - **Composed RSA-PSS:** `CKM_SHA256_RSA_PKCS_PSS` and peers (`CKM_RSA_PKCS_PSS` is in M4), once a
