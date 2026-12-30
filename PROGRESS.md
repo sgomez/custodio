@@ -167,3 +167,10 @@ with an empty context.
 ### 2026-12-30 — F239 — attempt 1 (checkpoint, part 2)
 - Passed on commit 618f8ab: `just e2e <target>` on all five, each wall time (budget): debian13 176 s (800), ubuntu2604 150 s (530), fedora44 194 s (570), alma10 185 s (540), arch 169 s (480). `scripts/test-e2e-confirm.sh`, `just quick` green. With the earlier entries (check, api-contract, fuzz-smoke, package-gates, coverage-gate, confirm-* on five targets, snap-* VM cases) step 6 is ticked.
 - Next session should: nothing to build; the loop runs the verify.
+
+### 2026-12-30 — F239 — attempt 2 (verify failed in `just e2e`)
+- The verify's `just e2e` (six runs at once, host load ~16 on 12 cores) failed on alma10 in `confirm-15s-restart-asks`: the client waited for the gate after its window wait, so the signature after the restart came after the 15 s of the approval before it. Fixed: new step `g` (gate) before `w` in `confirm-sign.py`; `confirm-user.sh` runs `s,s,g,w,s,s,r,s`.
+- Load flakes found while re-running, each fixed: `cli-pty.py` typed the `--repeat` password before ECHO was cleared (fedora44 `confirm-import-second-denied`); agent registration waits in the `*-user.sh` scripts are 30 s instead of 5 s (stop at once); `tpm-lib.sh` also accepts `status=217/USER` for the uid-map probe (arch). Commit 17b8cb3.
+- Two more flakes seen once each and not reproduced (journalkind `PolkitDenied` after the injection; tpmclear agent log empty for 30 s): host load, not F239 code.
+- Passed on 17b8cb3: `just e2e` (all six runs, 228 s wall), `just quick`, `scripts/test-e2e-confirm.sh`.
+- Next session should: nothing to build; the loop runs the verify.
