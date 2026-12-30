@@ -14,3 +14,14 @@ with an empty context.
 ```
 
 ## Sessions
+
+### 2026-12-30 — F228 — attempt 1
+- Done: `docs/findings/F228.md` and its index line (condensed one F172 line to keep the index under 5000 tokens). Probe on the five targets
+  (images `custodio-e2e-<t>`, polkit 126/127/127/125/128): owner annotation enough, `polkit.message` + `$(key)` work, English
+  unharmed, nothing escaped by polkitd or pkttyagent. Source read (subagents) for gnome-shell, polkit-kde (QML, AutoText: markup
+  active), polkit, udisks, Omarchy (polkit-gnome, markup). TPM timing through `tpm::sign::sign` on swtpm and the Ubuntu 26.04 VM.
+- Decisions: Allowed set bars `< > & " $` etc.; bound 64 for names, key id and title; `Maximum: 8` (not 50) because the path
+  creates the parent per signature and F111's hardware `CreatePrimary` is 0.49 s (no hardware TPM here; inferred). No BLOCKED.md:
+  the variable message works everywhere and the diacritics are inert. A person should check `Maximum: 8` on F111's machine.
+- Throw-away code (probe scripts in /tmp/f228, the timing example) is not committed. `pkcheck` takes `-d`, not `--details`.
+- Next session should: run the loop's verify; F229 uses the `To see it` section.
