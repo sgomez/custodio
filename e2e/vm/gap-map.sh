@@ -21,17 +21,17 @@ ids=$(grep -v '^[[:space:]]*\(#\|$\)' "$CASES")
 skips=$({ grep -v '^[[:space:]]*\(#\|$\)' "$SKIP" || true; } | sed 's/:.*//')
 
 for g in F134 F135 F137 F138 F140 F141; do
-    printf '%s\n' "$rows" | grep -q "^$g " || bad "no row for the gap $g"
+    grep -q "^$g " <<< "$rows" || bad "no row for the gap $g"
 done
-printf '%s\n' "$rows" | grep -q '^F134 RSA-PSS' || bad "no row for RSA-PSS with a real TPM-sealed credential"
+grep -q '^F134 RSA-PSS' <<< "$rows" || bad "no row for RSA-PSS with a real TPM-sealed credential"
 mapped=
 while IFS= read -r row; do
     [[ $row =~ ^[A-Za-z0-9]+\ [^|]+\ \|\ ([A-Za-z0-9._\ -]+)$ ]] || { bad "malformed row: $row"; continue; }
     read -ra cs <<< "${BASH_REMATCH[1]}"
     [ ${#cs[@]} -gt 0 ] || bad "row maps no case: $row"
     for c in "${cs[@]}"; do
-        printf '%s\n' "$ids" | grep -qx -- "$c" || bad "mapped case $c is not in the VM case list"
-        printf '%s\n' "$skips" | grep -qx -- "$c" && bad "mapped case $c is on the skip list"
+        grep -qx -- "$c" <<< "$ids" || bad "mapped case $c is not in the VM case list"
+        grep -qx -- "$c" <<< "$skips" && bad "mapped case $c is on the skip list"
         mapped="$mapped $c"
     done
 done <<< "$rows"
