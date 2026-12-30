@@ -168,6 +168,13 @@ impl Remembered {
         self.lock().table.held()
     }
 
+    /// How many dialogs are open (a test accessor).
+    #[cfg(feature = "test-seam")]
+    #[must_use]
+    pub fn open_dialogs(&self) -> usize {
+        self.lock().table.open_dialogs()
+    }
+
     /// Starts watching the process, once. `false` if it cannot be watched.
     fn watch(self: &Arc<Self>, st: &mut State, identity: Identity, pidfd: &OwnedFd) -> bool {
         if st.watched.contains(&identity) {

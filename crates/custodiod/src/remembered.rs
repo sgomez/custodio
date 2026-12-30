@@ -219,6 +219,12 @@ impl<C: Clock> Table<C> {
         self.approvals.len() + self.dialogs.len() + self.waiters.len()
     }
 
+    /// How many dialogs are open (a test accessor).
+    #[cfg(feature = "test-seam")]
+    pub fn open_dialogs(&self) -> usize {
+        self.dialogs.len()
+    }
+
     pub fn key_deleted(&mut self, owner: u32, key: &str) {
         self.end_key(owner, key);
     }
