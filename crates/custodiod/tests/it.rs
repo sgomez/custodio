@@ -63,6 +63,8 @@ mod owners;
 mod peer_label;
 #[path = "policy.rs"]
 mod policy;
+#[path = "policy_methods.rs"]
+mod policy_methods;
 #[path = "policy_store.rs"]
 mod policy_store;
 #[path = "polkit.rs"]

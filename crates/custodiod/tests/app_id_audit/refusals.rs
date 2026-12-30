@@ -43,6 +43,9 @@ fn app_id_not_asked_for_refusals() -> TestResult {
                                 .await
                                 .map(|_| ())
                         }
+                        Operation::ChangePolicy => {
+                            call(c, "SetKeyPolicy", &(id, "15s")).await.map(|_| ())
+                        }
                         // Start-up does it; no call asks for it.
                         Operation::Purge => Err(zbus::Error::Unsupported),
                     }

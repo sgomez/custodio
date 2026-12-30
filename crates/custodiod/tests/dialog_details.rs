@@ -14,7 +14,9 @@ use custodiod::audit::{Caller, Operation as Op};
 use custodiod::credentials::{BusCredentials, CallerCredentials, CredentialsError, Pinned};
 use custodiod::dialog::clean;
 use custodiod::dialog::message::{Details, Operation, Program, details};
-use custodiod::polkit::{ACTION_ID, DELETE_ACTION_ID, IMPORT_ACTION_ID, REPLACE_ACTION_ID};
+use custodiod::polkit::{
+    ACTION_ID, DELETE_ACTION_ID, IMPORT_ACTION_ID, POLICY_ACTION_ID, REPLACE_ACTION_ID,
+};
 use zbus::Connection;
 
 use crate::app_id_audit::{Fail, Sink, drive, put_rsa, snapshot};
@@ -169,6 +171,7 @@ fn operation_of(op: Op) -> Operation {
         Op::Sign => Operation::Sign(clean::key_id("k")),
         Op::Delete => Operation::DeleteKey(clean::key_id("k")),
         Op::ReplaceCertificate => Operation::ReplaceCertificate(clean::key_id("k")),
+        Op::ChangePolicy => Operation::ChangeTo15s(clean::key_id("k")),
         _ => Operation::ImportP12,
     }
 }
@@ -192,6 +195,7 @@ fn action_of(op: Op) -> &'static str {
         Op::Sign => ACTION_ID,
         Op::Delete => DELETE_ACTION_ID,
         Op::ReplaceCertificate => REPLACE_ACTION_ID,
+        Op::ChangePolicy => POLICY_ACTION_ID,
         _ => IMPORT_ACTION_ID,
     }
 }

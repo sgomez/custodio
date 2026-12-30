@@ -151,8 +151,9 @@ pub use error::AuditError;
 pub use journal::{DEFAULT_JOURNAL_SOCKET, JournalSink, MAX_DATAGRAM};
 pub use memory::{FailingSink, MemorySink};
 pub use operation::{
-    AuditKeyType, DELETE_MESSAGE_ID, DeleteOutcome, IMPORT_MESSAGE_ID, ImportOutcome, Operation,
-    OperationEntry, PURGE_MESSAGE_ID, PurgeOutcome, REPLACE_CERTIFICATE_MESSAGE_ID, ReplaceOutcome,
+    AuditKeyType, CHANGE_POLICY_MESSAGE_ID, DELETE_MESSAGE_ID, DeleteOutcome, IMPORT_MESSAGE_ID,
+    ImportOutcome, Operation, OperationEntry, PURGE_MESSAGE_ID, PolicyOutcome, PurgeOutcome,
+    REPLACE_CERTIFICATE_MESSAGE_ID, ReplaceOutcome,
 };
 #[cfg(test)]
 pub(crate) use policy::fields as policy_entry_fields;

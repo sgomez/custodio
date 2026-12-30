@@ -56,7 +56,7 @@ PY
 # split_check CATALOG: succeeds when every entry of CATALOG has the committed body
 split_check() { rm -f "$tmp/bodies"; python3 -I "$tmp/split.py" "$1" "$EXPECT" "$tmp"; }
 split_check "$ROOT/data/custodio.catalog" || bad "the catalog differs from e2e/catalog-text.txt"
-[ "$(cat "$tmp/bodies" 2> /dev/null)" = "2 6" ] || bad "expected two signing entries (unmarked and en) and six other ids in data/custodio.catalog"
+[ "$(cat "$tmp/bodies" 2> /dev/null)" = "2 7" ] || bad "expected two signing entries (unmarked and en) and seven other ids in data/custodio.catalog"
 # control: a change to only one entry is caught
 sed '0,/^identifies this kind of entry\./s//identifies this kind of entry (changed)./' "$ROOT/data/custodio.catalog" > "$tmp/changed.catalog"
 if cmp -s "$tmp/changed.catalog" "$ROOT/data/custodio.catalog"; then bad "control: the catalog copy was not changed"; fi

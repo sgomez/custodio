@@ -57,4 +57,16 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.owner">unix-user:custodio</annotate>
   </action>
+
+  <action id="com.rfirma.custodio.change-policy">
+    <description>Let Custodio remember an approval of a key for 15 seconds</description>
+    <message>Authentication is required to let Custodio remember an approval of a key for 15 seconds</message>
+    <defaults>
+      <!-- auth_self, never auth_self_keep: every change to 15s must ask. -->
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:custodio</annotate>
+  </action>
 </policyconfig>

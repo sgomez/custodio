@@ -428,6 +428,31 @@ where
         .await
     }
 
+    /// The policy of key `id` of the caller, `always` or `15s`. Asks no polkit.
+    async fn key_policy(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        id: &str,
+    ) -> Result<String, ServiceError> {
+        self.key_policy_call(header.sender().map(zbus::names::UniqueName::as_str), id)
+            .await
+    }
+
+    /// Sets the policy of key `id` of the caller to `always` or `15s`; `15s` asks polkit once.
+    async fn set_key_policy(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        id: &str,
+        policy: &str,
+    ) -> Result<(), ServiceError> {
+        self.set_key_policy_call(
+            header.sender().map(zbus::names::UniqueName::as_str),
+            id,
+            policy,
+        )
+        .await
+    }
+
     /// Signs `data` with key `id`, after polkit approves this one call.
     async fn sign(
         &self,
@@ -457,6 +482,8 @@ pub use import::ImportReply;
 mod list;
 pub use list::{ListedKey, list_for_peer};
 use list::{kind_name, list_owned};
+mod policy;
+pub use policy::parse_policy_request;
 mod replace;
 mod request;
 use request::check_id;

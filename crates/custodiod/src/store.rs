@@ -21,6 +21,7 @@ mod kind;
 mod legacy;
 mod policy;
 mod record;
+mod rewrite;
 
 pub use error::StoreError;
 use files::{TMP_PREFIX, remove_temp_files, removed_by_us, sync_dir, tmp_path, write_synced};
@@ -375,27 +376,12 @@ impl KeyStore {
         certificate: &[u8],
         before_rename: impl FnOnce() -> io::Result<()>,
     ) -> Result<Vec<u8>, StoreError> {
-        if !valid_key_id(id) {
-            return Err(StoreError::InvalidId);
-        }
-        let area = self.existing_area(owner)?.ok_or(StoreError::NotFound)?;
-        let _lock = Self::lock_area(&area)?;
-        // `get` refuses what is not a plain file of the service uid, so `rename` below only ever
-        // replaces a file this store wrote.
-        let old = self.get(owner, id)?;
-        let data = old
-            .with_certificate(certificate)
-            .and_then(|new| new.encode())
-            .map_err(StoreError::Record)?;
-        let tmp = tmp_path(&area);
-        let result = write_synced(&tmp, &data)
-            .and_then(|()| before_rename())
-            .and_then(|()| fs::rename(&tmp, area.join(id)));
-        if result.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        result?;
-        sync_dir(&area)?;
+        let old = self.rewrite(
+            owner,
+            id,
+            |old| old.with_certificate(certificate),
+            before_rename,
+        )?;
         Ok(old.certificate().to_vec())
     }
 

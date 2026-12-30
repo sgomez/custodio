@@ -27,9 +27,17 @@ impl Policy {
     #[must_use]
     pub fn wire(self) -> &'static str {
         match self {
-            Self::Always => "always",
-            Self::Fifteen => "15s",
+            Self::Always => custodio_client::POLICY_ALWAYS,
+            Self::Fifteen => custodio_client::POLICY_15S,
         }
+    }
+
+    /// The policy a wire string names; `None` for anything else, case included.
+    #[must_use]
+    pub fn from_wire(wire: &str) -> Option<Self> {
+        [Self::Always, Self::Fifteen]
+            .into_iter()
+            .find(|p| p.wire() == wire)
     }
 
     /// The trailer of a version 2 record, or `None` for `Always`, which has none.

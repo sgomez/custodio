@@ -25,6 +25,7 @@ The text of `MESSAGE` is for people; parse the fields instead.
 | `import` | `4c7163ce45d0b9faf8e7c38d098bdb22` |
 | `delete` | `13d1a981ea8f64fc1a6f390bee7fd66c` |
 | `replace_certificate` | `336e0b53720a735afb179ebc7f779ed6` |
+| `change_policy` | `5e2c9b7d1f8a4036b9d4e7a1c3f60285` |
 | `purge` | `8e1f5a6c0b3d4972a4c6d58f31b7e902` |
 | state directory storage (start-up) | `5b0d7a2e91c34f68b3e4a7d1c09f2e86` |
 | key policy could not be used | `a99eaaba746a475bbb41680f4a5b3ed2` |
@@ -68,15 +69,17 @@ journalctl _SYSTEMD_UNIT=custodio.service MESSAGE_ID=a99eaaba746a475bbb41680f4a5
 | `CUSTODIO_PID` | Process id of the calling process, decimal | omitted when the bus named no caller; omitted from `purge` entries |
 | `CUSTODIO_OWNER_UID` | User id that owned the purged key, decimal | `purge` entries only; absent for a key of the M0–M2 layout, which had no owner |
 | `CUSTODIO_KEY_ID` | Id of the key that was asked for | always |
-| `CUSTODIO_OPERATION` | What was asked: `sign`, `import`, `delete`, `replace_certificate` or `purge` (not asked: done at start-up) | always |
+| `CUSTODIO_OPERATION` | What was asked: `sign`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge` (not asked: done at start-up) | always |
 | `CUSTODIO_OUTCOME` | Result, one of the values of the operation below | always |
 | `CUSTODIO_MECHANISM` | Signature mechanism, one of the values below | signing entries only; omitted when it was not known |
 | `CUSTODIO_APP_ID_STATE` | Which flatpak app-id case the entry records: `read`, `none` or `undetermined`; see "Flatpak app-id" | always |
 | `CUSTODIO_APP_ID` | The flatpak app-id of the caller, validated | omitted unless `CUSTODIO_APP_ID_STATE` is `read` |
-| `CUSTODIO_TRANSPORT` | How the request reached the service: `bus` (the system bus) or `socket` (a snap socket); see "Transport" | every request entry (sign, import, delete, replace_certificate); omitted from `purge` entries, which are not requests |
+| `CUSTODIO_TRANSPORT` | How the request reached the service: `bus` (the system bus) or `socket` (a snap socket); see "Transport" | every request entry (sign, import, delete, replace_certificate, change_policy); omitted from `purge` entries, which are not requests |
 | `CUSTODIO_PEER_LABEL` | The security label of the peer of a socket request, e.g. `snap.firefox.firefox (enforce)`; only a label that passed the exact check of the socket, so it holds no control character | `socket` entries only; omitted from `bus` entries |
 | `CUSTODIO_STORAGE_KIND` | How the key is protected in the store: `tpm`, `encrypted-tpm` or `encrypted-host`; see "Storage kind" | import entries that stored a key, and sign entries when the key's record was read (also when the request was denied or failed); omitted otherwise, never guessed |
 | `CUSTODIO_CAUSE` | Why the request failed, one of the causes under "Causes" | import entries with the outcome `storage_failure`, and sign entries with the outcome `signing_failed` whose key is lost or temporarily unusable; omitted otherwise |
+| `CUSTODIO_POLICY_OLD` | The key's policy before the request: `always` or `15s` | `change_policy` entries only |
+| `CUSTODIO_POLICY_NEW` | The policy the request asked for: `always` or `15s`; stored only when the outcome is `changed` | `change_policy` entries only |
 | `CUSTODIO_KEY_TYPE` | Type of the imported key: `rsa_2048` or `ecdsa_p256` | import entries only; omitted when the file did not get far enough to have one (an unreadable file, a wrong password, a refusal before decoding) |
 
 ## Flatpak app-id
@@ -227,6 +230,22 @@ is asked (invalid arguments, no such key) leaves no entry. Replaces and deletes 
 time, and a `ListKeys` while the entry is pending may show either certificate. The entry never holds the
 old or the new certificate, only the fields above. Queries by outcome are under "By outcome" below.
 
+### change_policy
+
+| Outcome | Priority | Meaning |
+|---|---|---|
+| `changed` | 6 | The policy was changed (to `15s` after an approval, to `always` with no question) |
+| `denied` | 5 | polkit denied the change to `15s`; the policy stays as it was |
+| `authorization_unavailable` | 4 | polkit could not decide a change to `15s`; nothing changed |
+
+`SetKeyPolicy` leaves one entry for every change and for every change to `15s` that polkit denied or could not
+decide, with the policy before and after in `CUSTODIO_POLICY_OLD` and `CUSTODIO_POLICY_NEW` (for `denied` and
+`authorization_unavailable`, the new one is the one that was asked for, not stored). A request for the policy the key
+already has asks nothing, changes nothing and leaves no entry; a call that fails before polkit is asked
+(invalid arguments, unknown caller, no such key) leaves none either. The entry is submitted before the policy is
+stored, still under the lock of that key: if it cannot be submitted the policy is not stored and the call fails as
+`AuditUnavailable`. Changes and deletes of one key run one at a time. `KeyPolicy` asks no polkit and leaves no entry.
+
 ### purge
 
 | Outcome | Priority | Meaning |
@@ -374,13 +393,14 @@ All signing entries of the service:
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) MESSAGE_ID=29c3d30e6c4242406c6db3f120d36401
 ```
 
-By operation (`sign`, `import`, `delete`, `replace_certificate` or `purge`):
+By operation (`sign`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge`):
 
 ```sh
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=import
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=delete
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=replace_certificate
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=change_policy
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=purge
 ```
 

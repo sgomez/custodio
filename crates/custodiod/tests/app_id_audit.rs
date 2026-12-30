@@ -265,6 +265,7 @@ pub(crate) async fn drive(f: &Fixture, op: Operation, fail: Fail) -> Result<(), 
                 .await
                 .map(|_| ())
         }
+        Operation::ChangePolicy => call(c, "SetKeyPolicy", &("k", "15s")).await.map(|_| ()),
         // Start-up does it; no call asks for it.
         Operation::Purge => return Err("a purge is not a call".to_owned()),
     };
@@ -318,6 +319,11 @@ fn app_id_without_caller_is_undetermined() -> TestResult {
         for op in Operation::requests() {
             let probe = Probe::new(AppIdOutcome::None);
             for variant in 0..2 {
+                // A policy change by an unknown caller is refused before the key is looked up, so it has no
+                // old policy to journal and leaves no entry (`policy_methods::` proves it).
+                if op == Operation::ChangePolicy && variant == 0 {
+                    continue;
+                }
                 let sink = Arc::new(Sink::default());
                 let source = Some(GuardedSource::new(probe.clone()));
                 let f = if variant == 0 {

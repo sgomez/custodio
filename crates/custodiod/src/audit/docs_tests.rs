@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::app_id::AppIdOutcome;
-use crate::store::{Kind as StorageKind, PolicyFault};
+use crate::store::{Kind as StorageKind, Policy, PolicyFault};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -79,6 +79,12 @@ fn operation_entries() -> Result<Vec<OperationEntry>, InvalidKeyId> {
     for o in ReplaceOutcome::all() {
         all.push(OperationEntry::replace_certificate(o, Some(CALLER), key()?).with_app_id(app()));
     }
+    for o in PolicyOutcome::all() {
+        let (old, new) = (Policy::Always, Policy::Fifteen);
+        all.push(
+            OperationEntry::change_policy(o, Some(CALLER), key()?, old, new).with_app_id(app()),
+        );
+    }
     all.push(OperationEntry::purge(Some(1000), key()?));
     Ok(all)
 }
@@ -99,6 +105,10 @@ fn outcome_pairs(op: Operation) -> Vec<(&'static str, u8)> {
             .map(|o| (o.name(), o.priority()))
             .collect(),
         Operation::ReplaceCertificate => ReplaceOutcome::all()
+            .iter()
+            .map(|o| (o.name(), o.priority()))
+            .collect(),
+        Operation::ChangePolicy => PolicyOutcome::all()
             .iter()
             .map(|o| (o.name(), o.priority()))
             .collect(),

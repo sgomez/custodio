@@ -92,3 +92,9 @@ with an empty context.
 - The production-clock test proves the reading path only (before ≤ direct BOOTTIME ≤ after); BOOTTIME vs MONOTONIC is proven by review of `CLOCK_ID`.
 - `just quick` green; `just mutants-diff F235`: 49 mutants, 43 caught, 6 unviable, none missed.
 - Next session should: run the verify.
+
+### 2026-12-30 — F236 — attempt 1
+- Done: `SetKeyPolicy(id, policy)` / `KeyPolicy(id)` (`dbus/policy.rs`), action `com.rfirma.custodio.change-policy` (`POLICY_ACTION_ID`), `KeyStore::set_policy` (`store/rewrite.rs`, atomic rewrite shared with `replace_certificate`), new operation `change_policy` (`PolicyOutcome` in `audit/operation_outcomes.rs`, fields `CUSTODIO_POLICY_OLD/NEW`, catalog both bodies, `docs/audit.md`, `docs/api.md`), client constants, 14 `policy_methods::` tests, `policy::` now five actions / 15 `allow_`, snap socket surface test lists both methods as unknown.
+- Decisions: entry is submitted before the policy is stored (as delete); polkit unavailable journals `authorization_unavailable` (the delete/replace rule); an unknown caller gets `AuthorizationUnavailable` with no entry (no key looked up, so no old policy); the catalog bodies of other operations were shortened to pass the 5000-token gate (signing entries untouched).
+- `just quick`, `just api-contract`, `scripts/test-docs-api.sh`, `scripts/test-e2e-catalog.sh`, `just bus-policy` pass. Not done: `just mutants-diff F236`; a test for a key "being deleted" (needs a blocking sink).
+- Next session should: run `just mutants-diff F236`, kill survivors, add the being-deleted test.

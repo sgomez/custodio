@@ -23,6 +23,8 @@ pub const IMPORT_ACTION_ID: &str = "com.rfirma.custodio.import-certificate";
 pub const DELETE_ACTION_ID: &str = "com.rfirma.custodio.delete-certificate";
 /// polkit action that guards every replacement of a key.
 pub const REPLACE_ACTION_ID: &str = "com.rfirma.custodio.replace-certificate";
+/// polkit action that guards every change of a key's policy to `15s`.
+pub const POLICY_ACTION_ID: &str = "com.rfirma.custodio.change-policy";
 
 const POLKIT_NAME: &str = "org.freedesktop.PolicyKit1";
 const POLKIT_PATH: &str = "/org/freedesktop/PolicyKit1/Authority";

@@ -74,6 +74,7 @@ fn outcome_of(op: Operation) -> &'static str {
         Operation::Import => "stored",
         Operation::Delete => "deleted",
         Operation::ReplaceCertificate => "replaced",
+        Operation::ChangePolicy => "changed",
         Operation::Purge => "purged",
     }
 }

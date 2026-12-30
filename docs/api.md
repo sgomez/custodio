@@ -234,6 +234,47 @@ cannot be submitted. If that restore fails too, the reply is still `AuditUnavail
 - bounds: `id` as above; one DER X.509 certificate, nothing else.
 - certificate size: `16384` bytes at most.
 
+### Method `KeyPolicy`
+
+The policy of the caller's key `id`: `always` (every signature asks, as before) or `15s` (the owner chose to remember an
+approval for 15 seconds; see `SetKeyPolicy`). A new key is `always`. The policy is stored with the key, so it survives a
+restart of the service, and it goes with the key when the key is deleted. A stored policy this version cannot read is
+reported as `always`. Asks no polkit and leaves no journal entry, like `ListKeys`; `ListKeys` does not show it.
+
+The order is fixed: (1) `id` is checked against the bounds below (`InvalidArgs`); (2) the caller is identified
+(`AuthorizationUnavailable`); (3) the id is looked up among the caller's keys only: a missing id, another user's id and
+a key being deleted all fail as `NoSuchKey`.
+
+- in `id`: `s`
+- out: `s`
+- bounds: `id` as for `DeleteKey`.
+
+### Method `SetKeyPolicy`
+
+Sets the policy of the caller's key `id` to `policy`, which is exactly `always` or `15s` (anything else is
+`InvalidArgs`; the case matters). Neither this method nor `KeyPolicy` is served on the snap socket: there they fail as
+unknown methods.
+
+The order is fixed, as for `KeyPolicy`: (1) the arguments (`InvalidArgs`); (2) the caller (`AuthorizationUnavailable`);
+(3) the key among the caller's keys (`NoSuchKey`), with no dialog; (4) the rule below.
+
+- From `always` to `15s`: polkit is asked once, with `AllowUserInteraction`, under the action
+  `com.rfirma.custodio.change-policy`; the dialog names the program, the key and what `15s` allows. If the person
+  approves, the policy is stored; if not, the call fails as `PolkitDenied` and the key stays `always`; if polkit cannot
+  be asked, as `AuthorizationUnavailable` and nothing changes. The approval is never kept: every change to `15s` asks.
+- From `15s` to `always`: nothing is asked. A key can always be made stricter.
+- The policy the key already has: nothing is asked, nothing is written, no journal entry is left, and the call succeeds.
+
+Every change, and every change to `15s` that polkit denied or could not decide, leaves one `change_policy` journal entry
+with the old and the new policy (see `docs/audit.md`). The entry is submitted before the policy is stored: if it cannot be
+submitted the call fails as `AuditUnavailable` and the policy is as it was. Changes and deletes of one key run one at a
+time. A key set to `15s` signs as before in this version: every `Sign` still asks.
+
+- in `id`: `s`
+- in `policy`: `s`
+- out: nothing
+- bounds: `id` as for `DeleteKey`; `policy` is `always` or `15s`.
+
 ### Method `Sign`
 
 Signs `data` with the caller's key `id`, after polkit approves this one call. The key is looked up among the
@@ -297,9 +338,9 @@ otherwise, the call changed nothing.
 
 - error `com.rfirma.Custodio1.Error.InvalidArgs`: a bad key id, mechanism, hash, salt length, an argument too
   large, or a `certificate` that is not exactly one DER X.509 certificate. Message `invalid arguments`.
-- error `com.rfirma.Custodio1.Error.NoSuchKey`: the caller has no key with this id (also another user's id); `Sign`, `DeleteKey` and `ReplaceCertificate`. Message `no such key`.
+- error `com.rfirma.Custodio1.Error.NoSuchKey`: the caller has no key with this id (also another user's id); `Sign`, `DeleteKey`, `ReplaceCertificate`, `KeyPolicy` and `SetKeyPolicy`. Message `no such key`.
 - error `com.rfirma.Custodio1.Error.KeyIdTaken`: `ImportP12` with an id the caller already uses. Message `a key with this id already exists`.
-- error `com.rfirma.Custodio1.Error.PolkitDenied`: polkit refused the call (`Sign`, `ImportP12`, `DeleteKey` or `ReplaceCertificate`). Message `not authorized`.
+- error `com.rfirma.Custodio1.Error.PolkitDenied`: polkit refused the call (`Sign`, `ImportP12`, `DeleteKey`, `ReplaceCertificate` or `SetKeyPolicy`). Message `not authorized`.
 - error `com.rfirma.Custodio1.Error.AuthorizationUnavailable`: polkit could not be asked or the caller could not
   be identified. Message `authorization unavailable`.
 - error `com.rfirma.Custodio1.Error.WrongPassword`: `ImportP12` only: the `.p12` has a MAC and it does not verify with the password. Ask for the password again. Message `wrong password for the .p12 file`.
@@ -307,7 +348,7 @@ otherwise, the call changed nothing.
 - error `com.rfirma.Custodio1.Error.WrongPasswordOrBadP12`: `ImportP12` only: the `.p12` has no MAC and does not decrypt, so a wrong password and a damaged file cannot be told apart. Message `wrong password or unreadable .p12 file`. The two errors above were added later under the compatibility rule; a client that does not know them treats them like this one.
 - error `com.rfirma.Custodio1.Error.UnsupportedKeyType`: the key is neither RSA 2048 nor ECDSA P-256. Message `unsupported key type`.
 - error `com.rfirma.Custodio1.Error.CertificateMismatch`: the certificate does not belong to the private key (`ImportP12`, `ReplaceCertificate`). Message `certificate does not match the key`.
-- error `com.rfirma.Custodio1.Error.AuditUnavailable`: the audit record could not be written, so nothing was done (an imported key is removed again; a key being deleted is restored; a replaced certificate is put back). Message `audit unavailable`.
+- error `com.rfirma.Custodio1.Error.AuditUnavailable`: the audit record could not be written, so nothing was done (an imported key is removed again; a key being deleted is restored; a replaced certificate is put back; a policy is not changed). Message `audit unavailable`.
 - error `com.rfirma.Custodio1.Error.TpmFailed`: `ImportP12` only: the TPM is present but failed or cannot be used (it could not be opened, answered with an error, or its owner hierarchy is unusable). Nothing was stored, and the key was not stored in a weaker form instead. Message `the TPM failed or cannot be used`.
 - error `com.rfirma.Custodio1.Error.CredentialsUnavailable`: `ImportP12` only: the credential service is down or refused to encrypt the key, so it was not stored. Message `the credential service is unavailable`.
 - error `com.rfirma.Custodio1.Error.KeyLost`: `Sign` only: the stored key can no longer be used, because its TPM blob does not load (the TPM was cleared or replaced, or the stored key is damaged) or its credential cannot be decrypted (the TPM was cleared, or the host key changed). Retrying does not help. Nothing is changed or deleted: the key stays listed and `DeleteKey` removes it. Message `the stored key can no longer be used`.
@@ -327,12 +368,15 @@ fails on its arguments or on an unknown key id fails before polkit is asked, so 
 | `ImportP12` | `com.rfirma.custodio.import-certificate` | dialog on every call |
 | `DeleteKey` | `com.rfirma.custodio.delete-certificate` | dialog on every call |
 | `ReplaceCertificate` | `com.rfirma.custodio.replace-certificate` | dialog on every call |
+| `KeyPolicy` | none | no dialog |
+| `SetKeyPolicy` | `com.rfirma.custodio.change-policy` | dialog on every change to `15s`; none to `always` |
 | `Sign` | `com.rfirma.custodio.sign` | dialog on every call |
 
 - action `com.rfirma.custodio.sign`: asked on every `Sign`, `auth_self`, never kept.
 - action `com.rfirma.custodio.import-certificate`: for importing a certificate, `auth_self`, never kept.
 - action `com.rfirma.custodio.delete-certificate`: for deleting a certificate, `auth_self`, never kept.
 - action `com.rfirma.custodio.replace-certificate`: for replacing a certificate, `auth_self`, never kept.
+- action `com.rfirma.custodio.change-policy`: for changing a key's policy to `15s`, `auth_self`, never kept.
 
 If the person cancels or fails the dialog the call fails as `PolkitDenied`; if polkit cannot be asked at all, as
 `AuthorizationUnavailable`. Neither is a reason to retry in a loop: each retry shows a new dialog.
@@ -575,6 +619,26 @@ The right certificate returns nothing:
 
 ```console op=ReplaceCertificate polkit=approve action=com.rfirma.custodio.replace-certificate
 $ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 ReplaceCertificate say demo $(wc -c < renewed.der) $(od -An -v -tu1 renewed.der)
+```
+
+`SetKeyPolicy` makes the key remember an approval for 15 seconds (polkit asks once, under its own action);
+`KeyPolicy` reads it back and asks nothing:
+
+```console op=SetKeyPolicy polkit=approve action=com.rfirma.custodio.change-policy
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SetKeyPolicy ss demo 15s
+```
+
+```console op=KeyPolicy
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 KeyPolicy s demo
+s "15s"
+```
+
+Back to `always` asks nothing:
+
+```console op=SetKeyPolicy
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SetKeyPolicy ss demo always
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 KeyPolicy s demo
+s "always"
 ```
 
 `Sign` with `CKM_ECDSA` (4161): the client makes the SHA-256 digest with `openssl`, the service signs those 32 bytes, and

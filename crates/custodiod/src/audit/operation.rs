@@ -7,7 +7,11 @@
 
 use super::{Caller, ImportCause, KeyId};
 use crate::app_id::AppIdOutcome;
-use crate::store::Kind as StorageKind;
+use crate::store::{Kind as StorageKind, Policy};
+
+#[path = "operation_outcomes.rs"]
+mod outcomes;
+pub use outcomes::{PolicyOutcome, PurgeOutcome};
 
 /// What a request asked Custodio to do. Value of `CUSTODIO_OPERATION`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +20,8 @@ pub enum Operation {
     Import,
     Delete,
     ReplaceCertificate,
+    /// A change of a key's confirmation policy.
+    ChangePolicy,
     /// The removal of a key of the earlier format at start-up. No request, so no caller.
     Purge,
 }
@@ -23,13 +29,19 @@ pub enum Operation {
 impl Operation {
     /// Every operation; the exhaustive match stops compiling when a variant is added.
     #[must_use]
-    pub const fn all() -> [Self; 5] {
+    pub const fn all() -> [Self; 6] {
         match Self::Sign {
-            Self::Sign | Self::Import | Self::Delete | Self::ReplaceCertificate | Self::Purge => [
+            Self::Sign
+            | Self::Import
+            | Self::Delete
+            | Self::ReplaceCertificate
+            | Self::ChangePolicy
+            | Self::Purge => [
                 Self::Sign,
                 Self::Import,
                 Self::Delete,
                 Self::ReplaceCertificate,
+                Self::ChangePolicy,
                 Self::Purge,
             ],
         }
@@ -37,12 +49,13 @@ impl Operation {
 
     /// The operations a caller can ask for: every operation but the purge, which start-up does.
     #[must_use]
-    pub const fn requests() -> [Self; 4] {
+    pub const fn requests() -> [Self; 5] {
         [
             Self::Sign,
             Self::Import,
             Self::Delete,
             Self::ReplaceCertificate,
+            Self::ChangePolicy,
         ]
     }
 
@@ -54,6 +67,7 @@ impl Operation {
             Self::Import => "import",
             Self::Delete => "delete",
             Self::ReplaceCertificate => "replace_certificate",
+            Self::ChangePolicy => "change_policy",
             Self::Purge => "purge",
         }
     }
@@ -66,6 +80,7 @@ impl Operation {
             Self::Import => IMPORT_MESSAGE_ID,
             Self::Delete => DELETE_MESSAGE_ID,
             Self::ReplaceCertificate => REPLACE_CERTIFICATE_MESSAGE_ID,
+            Self::ChangePolicy => CHANGE_POLICY_MESSAGE_ID,
             Self::Purge => PURGE_MESSAGE_ID,
         }
     }
@@ -77,6 +92,9 @@ pub const IMPORT_MESSAGE_ID: &str = "4c7163ce45d0b9faf8e7c38d098bdb22";
 pub const DELETE_MESSAGE_ID: &str = "13d1a981ea8f64fc1a6f390bee7fd66c";
 /// `MESSAGE_ID` of every replace certificate entry.
 pub const REPLACE_CERTIFICATE_MESSAGE_ID: &str = "336e0b53720a735afb179ebc7f779ed6";
+
+/// `MESSAGE_ID` of every change policy entry.
+pub const CHANGE_POLICY_MESSAGE_ID: &str = "5e2c9b7d1f8a4036b9d4e7a1c3f60285";
 
 /// `MESSAGE_ID` of every purge entry.
 pub const PURGE_MESSAGE_ID: &str = "8e1f5a6c0b3d4972a4c6d58f31b7e902";
@@ -153,45 +171,6 @@ pub enum ReplaceOutcome {
     CertificateMismatch,
     /// Approved, but the certificate could not be stored.
     StorageFailure,
-}
-
-/// Result of a purge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PurgeOutcome {
-    /// The key of the earlier format was removed, or is about to be: the entry goes out first.
-    Purged,
-}
-
-impl PurgeOutcome {
-    /// Every outcome; the exhaustive match stops compiling when a variant is added.
-    #[must_use]
-    pub const fn all() -> [Self; 1] {
-        match Self::Purged {
-            Self::Purged => [Self::Purged],
-        }
-    }
-
-    /// Value of `CUSTODIO_OUTCOME`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Purged => "purged",
-        }
-    }
-
-    /// Syslog priority: a warning, since a key of a user is removed.
-    #[must_use]
-    pub const fn priority(self) -> u8 {
-        match self {
-            Self::Purged => 4,
-        }
-    }
-
-    const fn phrase(self) -> &'static str {
-        match self {
-            Self::Purged => "key of the earlier format purged",
-        }
-    }
 }
 
 impl ImportOutcome {
@@ -371,6 +350,7 @@ enum Kind {
     Import(ImportOutcome, Option<AuditKeyType>),
     Delete(DeleteOutcome),
     Replace(ReplaceOutcome),
+    Policy(PolicyOutcome),
     Purge(PurgeOutcome),
 }
 
@@ -385,6 +365,8 @@ pub struct OperationEntry {
     cause: Option<ImportCause>,
     /// The owner of a purged key; the entry has no caller.
     owner: Option<u32>,
+    /// The policy before and after, of a change policy entry.
+    policies: Option<(Policy, Policy)>,
 }
 
 impl OperationEntry {
@@ -406,6 +388,7 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner: None,
+            policies: None,
         }
     }
 
@@ -420,6 +403,7 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner: None,
+            policies: None,
         }
     }
 
@@ -438,6 +422,29 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner: None,
+            policies: None,
+        }
+    }
+
+    /// A change policy entry: the policy the key had and the one asked for (the stored one only when `outcome` is
+    /// `Changed`).
+    #[must_use]
+    pub const fn change_policy(
+        outcome: PolicyOutcome,
+        caller: Option<Caller>,
+        key_id: KeyId,
+        old: Policy,
+        new: Policy,
+    ) -> Self {
+        Self {
+            kind: Kind::Policy(outcome),
+            caller,
+            key_id,
+            app_id: AppIdOutcome::Undetermined,
+            storage_kind: None,
+            cause: None,
+            owner: None,
+            policies: Some((old, new)),
         }
     }
 
@@ -453,6 +460,7 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner,
+            policies: None,
         }
     }
 
@@ -513,6 +521,7 @@ impl OperationEntry {
             Kind::Import(..) => Operation::Import,
             Kind::Delete(_) => Operation::Delete,
             Kind::Replace(_) => Operation::ReplaceCertificate,
+            Kind::Policy(_) => Operation::ChangePolicy,
             Kind::Purge(_) => Operation::Purge,
         }
     }
@@ -524,6 +533,7 @@ impl OperationEntry {
             Kind::Import(o, _) => o.name(),
             Kind::Delete(o) => o.name(),
             Kind::Replace(o) => o.name(),
+            Kind::Policy(o) => o.name(),
             Kind::Purge(o) => o.name(),
         }
     }
@@ -534,6 +544,7 @@ impl OperationEntry {
         match self.kind {
             Kind::Import(o, _) => o.priority(),
             Kind::Delete(o) => o.priority(),
+            Kind::Policy(o) => o.priority(),
             Kind::Replace(o) => o.priority(),
             Kind::Purge(o) => o.priority(),
         }
@@ -549,6 +560,12 @@ impl OperationEntry {
     #[must_use]
     pub const fn key_id(&self) -> &KeyId {
         &self.key_id
+    }
+
+    /// The policy before and after, of a change policy entry.
+    #[must_use]
+    pub const fn policies(&self) -> Option<(Policy, Policy)> {
+        self.policies
     }
 
     /// The key type of an import, when known.
@@ -567,6 +584,7 @@ impl OperationEntry {
             Kind::Import(o, _) => o.phrase(),
             Kind::Delete(o) => o.phrase(),
             Kind::Replace(o) => o.phrase(),
+            Kind::Policy(o) => o.phrase(),
             Kind::Purge(o) => {
                 let owner = self
                     .owner
@@ -596,6 +614,10 @@ impl OperationEntry {
         }
         if let Some(t) = self.key_type() {
             f.push(("CUSTODIO_KEY_TYPE", t.name().to_owned()));
+        }
+        if let Some((old, new)) = self.policies {
+            f.push(("CUSTODIO_POLICY_OLD", old.wire().to_owned()));
+            f.push(("CUSTODIO_POLICY_NEW", new.wire().to_owned()));
         }
         super::push_storage(&mut f, self.storage_kind, self.cause.map(ImportCause::name));
         super::push_app_id(&mut f, &self.app_id);
