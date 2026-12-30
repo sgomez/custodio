@@ -17,7 +17,7 @@
         "F228"
       ],
       "manual": true,
-      "passes": false
+      "passes": true
     },
     {
       "id": "F230",
