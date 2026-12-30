@@ -27,7 +27,7 @@
         "F229"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --lib --locked --no-tests=fail -E 'test(/^dialog::clean::/)' && cargo nextest run -p custodiod --lib --locked --no-tests=fail -E 'test(/^dialog::message::/)' && just mutants-diff F230 && just fuzz-build && just lint-fuzz && just fuzz-smoke && grep -qE '^fuzz-smoke expected=\"[^\"]*\\bdialog_text\\b' justfile",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F231",
