@@ -112,4 +112,4 @@ Rules:
 - [F225](findings/F225.md) — M8 acceptance 7 on Fedora 44: pass. A Flatpak Firefox leaves `lock` -> `IP:+2` on every exit and pid 2 is always alive on the host, so `.parentlock` decides there; GNOME's polkit dialog names no program.
 - [F226](findings/F226.md) — M8 acceptance 8 on Bazzite: pass. `enable` leaves an empty NSS database in a profile never opened; `modutil` comes and goes with the package, so the final checks compare `pkcs11.txt`.
 - [F227](findings/F227.md) — M8 acceptance 9, the documents: `ListKeys` asks polkit nothing and leaves no entry, from the Flatpak too; the documents and the spec said otherwise.
-- [F228](findings/F228.md) — polkit message: details work for the owner (polkit 125–128); values unescaped, so the set bars `< > & $`; bound 64; batch max 8.
+- [F228](findings/F228.md) — polkit message: details work for the owner (polkit 125–128); unescaped, so the set bars `< > & $`; bound 64, U+200B every 20; batch max 8.

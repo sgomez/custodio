@@ -25,3 +25,10 @@ with an empty context.
   the variable message works everywhere and the diacritics are inert. A person should check `Maximum: 8` on F111's machine.
 - Throw-away code (probe scripts in /tmp/f228, the timing example) is not committed. `pkcheck` takes `-d`, not `--details`.
 - Next session should: run the loop's verify; F229 uses the `To see it` section.
+
+### 2026-12-30 — F229 — manual acceptance
+- Done: dialogs seen on GNOME Shell 50.0 and Plasma (polkit-kde 6.8.4) in labvm `fedora44`; results in `docs/findings/F228.md`.
+- Decisions: gnome-shell clips runs without a space, so the service inserts U+200B after every 20 such characters, in the
+  dialog text only. Allowed set, bound 64 and `Maximum: 8` confirmed.
+- Not done / known issues: KDE not seen on Bazzite (the lab's is GNOME); batch maximum not measured on a hardware TPM.
+- Next session should: apply the U+200B breaks where the message details are built.
