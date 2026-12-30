@@ -294,6 +294,42 @@ A TPM-protected key signs inside the TPM; an encrypted key is decrypted for this
 key can no longer be used the call fails `KeyLost`; if the TPM or the credential service is not usable right now it
 fails `TemporarilyUnavailable`. Either way the key is left as it is.
 
+### Method `SignBatch`
+
+Signs a closed list of `items` with the caller's key `id`, all or none, after polkit approves this one list. It is for a
+program that has several documents to sign for one person at one moment: one dialog covers the whole list, and the dialog
+says how many signatures it approves and the `title` the program gave (a title is what the program says, not something
+Custodio checked). Nothing is kept: the next batch asks again, a batch never uses or creates the remembered approval of
+a `15s` key, and it does not change what an approved `Sign` of the same key allows. Not served on the snap socket: there
+it fails as an unknown method and asks nothing.
+
+The order is fixed: (1) every argument is checked and any failure rejects the whole call as `InvalidArgs`; (2) the caller
+is identified (`AuthorizationUnavailable`); (3) the key is looked up among the caller's keys only (`NoSuchKey`, the same
+for a missing id, another user's id and a key being deleted); (4) one polkit question, with interaction, under the action
+`com.rfirma.custodio.sign-batch`; nothing before (4) shows a dialog. If the person denies, `PolkitDenied`; if polkit cannot
+be asked, `AuthorizationUnavailable`; nothing is signed in either case. After approval the items are signed in order. The
+first item that fails ends the call with the error `Sign` reports for it (`KeyLost`, `TemporarilyUnavailable`, `Internal`)
+and no signature is returned. If the journal cannot record the call, `AuditUnavailable` and no signature. A batch
+leaves one journal entry with the fields of a `Sign` entry (outcome `signed` only if every item was signed).
+
+The reply is the signatures in the order of `items`. A batch takes as long as its signatures; give the call a timeout that
+covers the wait for the person's approval plus the signing (the PKCS#11 module and the CLI use their `Sign` timeout).
+If the client stops waiting after the approval, the signing still finishes and is journalled; its signatures are
+dropped.
+
+- in `id`: `s`
+- in `mechanism`: `u`
+- in `hash`: `u`
+- in `salt_len`: `u`
+- in `items`: `aay`
+- in `title`: `s`
+- out: `aay`
+- bounds: `id`, `mechanism`, `hash` and `salt_len` as for `Sign`, and each item as `data` of `Sign` (at most 1024 bytes);
+  `items` has at least 1 and at most 8 entries (`docs/findings/F228.md`: what a person can check in one dialog);
+  `title` is empty (none) or up to 64 characters of letters and digits, single spaces, `. , _ - ( ) [ ] : ; + @ # ' / ! ?`
+  and precomposed Latin letters with diacritics; a line break, a control character, markup or anything else is
+  `InvalidArgs`.
+
 ## Socket transport
 
 Confined browsers (snaps) cannot reach the system bus, so `custodiod` also serves a Unix socket per snap, passed by
@@ -338,9 +374,9 @@ otherwise, the call changed nothing.
 
 - error `com.rfirma.Custodio1.Error.InvalidArgs`: a bad key id, mechanism, hash, salt length, an argument too
   large, or a `certificate` that is not exactly one DER X.509 certificate. Message `invalid arguments`.
-- error `com.rfirma.Custodio1.Error.NoSuchKey`: the caller has no key with this id (also another user's id); `Sign`, `DeleteKey`, `ReplaceCertificate`, `KeyPolicy` and `SetKeyPolicy`. Message `no such key`.
+- error `com.rfirma.Custodio1.Error.NoSuchKey`: the caller has no key with this id (also another user's id); `Sign`, `SignBatch`, `DeleteKey`, `ReplaceCertificate`, `KeyPolicy` and `SetKeyPolicy`. Message `no such key`.
 - error `com.rfirma.Custodio1.Error.KeyIdTaken`: `ImportP12` with an id the caller already uses. Message `a key with this id already exists`.
-- error `com.rfirma.Custodio1.Error.PolkitDenied`: polkit refused the call (`Sign`, `ImportP12`, `DeleteKey`, `ReplaceCertificate` or `SetKeyPolicy`). Message `not authorized`.
+- error `com.rfirma.Custodio1.Error.PolkitDenied`: polkit refused the call (`Sign`, `SignBatch`, `ImportP12`, `DeleteKey`, `ReplaceCertificate` or `SetKeyPolicy`). Message `not authorized`.
 - error `com.rfirma.Custodio1.Error.AuthorizationUnavailable`: polkit could not be asked or the caller could not
   be identified. Message `authorization unavailable`.
 - error `com.rfirma.Custodio1.Error.WrongPassword`: `ImportP12` only: the `.p12` has a MAC and it does not verify with the password. Ask for the password again. Message `wrong password for the .p12 file`.
@@ -351,8 +387,8 @@ otherwise, the call changed nothing.
 - error `com.rfirma.Custodio1.Error.AuditUnavailable`: the audit record could not be written, so nothing was done (an imported key is removed again; a key being deleted is restored; a replaced certificate is put back; a policy is not changed). Message `audit unavailable`.
 - error `com.rfirma.Custodio1.Error.TpmFailed`: `ImportP12` only: the TPM is present but failed or cannot be used (it could not be opened, answered with an error, or its owner hierarchy is unusable). Nothing was stored, and the key was not stored in a weaker form instead. Message `the TPM failed or cannot be used`.
 - error `com.rfirma.Custodio1.Error.CredentialsUnavailable`: `ImportP12` only: the credential service is down or refused to encrypt the key, so it was not stored. Message `the credential service is unavailable`.
-- error `com.rfirma.Custodio1.Error.KeyLost`: `Sign` only: the stored key can no longer be used, because its TPM blob does not load (the TPM was cleared or replaced, or the stored key is damaged) or its credential cannot be decrypted (the TPM was cleared, or the host key changed). Retrying does not help. Nothing is changed or deleted: the key stays listed and `DeleteKey` removes it. Message `the stored key can no longer be used`.
-- error `com.rfirma.Custodio1.Error.TemporarilyUnavailable`: `Sign`: the TPM or the credential service cannot be used right now (absent, failing, or not serving the mechanism). The key is intact and signs again once the service is back. Message `the key cannot be used right now, try again later`.
+- error `com.rfirma.Custodio1.Error.KeyLost`: `Sign` and `SignBatch` only: the stored key can no longer be used, because its TPM blob does not load (the TPM was cleared or replaced, or the stored key is damaged) or its credential cannot be decrypted (the TPM was cleared, or the host key changed). Retrying does not help. Nothing is changed or deleted: the key stays listed and `DeleteKey` removes it. Message `the stored key can no longer be used`.
+- error `com.rfirma.Custodio1.Error.TemporarilyUnavailable`: `Sign` and `SignBatch`: the TPM or the credential service cannot be used right now (absent, failing, or not serving the mechanism). The key is intact and signs again once the service is back. Message `the key cannot be used right now, try again later`.
 - error `com.rfirma.Custodio1.Error.Internal`: any other failure (store, key, signing, a delete that could not remove a file, a replace that could not store the certificate or whose key cannot be decrypted, which changes nothing). Message `internal error`.
 
 ## Polkit actions
@@ -371,8 +407,10 @@ fails on its arguments or on an unknown key id fails before polkit is asked, so 
 | `KeyPolicy` | none | no dialog |
 | `SetKeyPolicy` | `com.rfirma.custodio.change-policy` | dialog on every change to `15s`; none to `always` |
 | `Sign` | `com.rfirma.custodio.sign` | dialog on every call |
+| `SignBatch` | `com.rfirma.custodio.sign-batch` | one dialog on every call, for the whole list |
 
 - action `com.rfirma.custodio.sign`: asked on every `Sign`, `auth_self`, never kept.
+- action `com.rfirma.custodio.sign-batch`: asked once on every `SignBatch`, for the whole list, `auth_self`, never kept.
 - action `com.rfirma.custodio.import-certificate`: for importing a certificate, `auth_self`, never kept.
 - action `com.rfirma.custodio.delete-certificate`: for deleting a certificate, `auth_self`, never kept.
 - action `com.rfirma.custodio.replace-certificate`: for replacing a certificate, `auth_self`, never kept.

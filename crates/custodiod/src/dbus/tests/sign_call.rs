@@ -2,7 +2,7 @@ use std::future::{Future, ready};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
-use crate::audit::{FailingSink, MemorySink};
+use crate::audit::{AuditMechanism, Entry, FailingSink, MemorySink};
 use crate::credentials::CredentialsError;
 use crate::dialog::message::Details;
 use crate::import::{KeyKind, import_p12};

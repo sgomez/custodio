@@ -11,17 +11,15 @@ use zbus::message::Header;
 
 use crate::app_id::AppIdOutcome;
 use crate::app_id_source::{AppIdSource, GuardedSource};
-use crate::audit::{AuditMechanism, AuditSink, Caller, Entry, KeyId, Outcome};
+use crate::audit::{AuditSink, Caller, Outcome};
 use crate::credentials::CallerCredentials;
 use crate::creds::Credentials;
 use crate::dialog::message::Operation;
 use crate::error::ServiceError;
 use crate::import::{P12Decoder, RealDecoder};
-use crate::offload::run_on_thread;
 use crate::polkit::{ACTION_ID, AuthError, Authorizer};
 use crate::program::{Identifier, NoSource};
 use crate::remembered::{Remembered, identity_of};
-use crate::sign::Mechanism;
 use crate::storage::Diagnosis;
 use crate::store::{KeyStore, Kind as StorageKind, Policy, Record, StoreError};
 use crate::tpm::TpmAccess;
@@ -49,51 +47,13 @@ const CERT_SUFFIX: &str = "-cert";
 const MAX_ID_LEN: usize = 64 - CERT_SUFFIX.len();
 /// Largest data to sign: a `DigestInfo` or digest is far smaller.
 const MAX_SIGN_DATA_LEN: usize = 1024;
+/// Most items of one `SignBatch` (`docs/findings/F228.md`, "Maximum: 8").
+pub const MAX_BATCH_ITEMS: usize = 8;
 /// Largest message that can carry a legal `Sign` (header about 150 bytes, an id, three words, the data: under 1.5 KiB),
 /// with room for the sender and destination fields. The snap socket's message bound is this value.
 pub const MAX_SIGN_MESSAGE_LEN: usize = 4096;
 /// Largest password accepted for a `.p12`.
 const MAX_PASSWORD_LEN: usize = 1024;
-
-/// The key id and mechanism for the audit entry of a checked request.
-pub(crate) fn audit_parts(
-    id: &str,
-    mechanism: &Mechanism,
-) -> Result<(KeyId, AuditMechanism), ServiceError> {
-    let key_id = KeyId::new(id).map_err(|_| ServiceError::AuditUnavailable)?;
-    Ok((key_id, AuditMechanism::from(mechanism)))
-}
-
-/// The entry of one `Sign` call, bus or socket: the outcome, the caller if known and the storage kind of the record
-/// read, with the app-id case and the details of a failure.
-pub(crate) fn sign_entry(
-    (outcome, caller, kind): (Outcome, Option<Caller>, Option<StorageKind>),
-    key_id: KeyId,
-    mechanism: AuditMechanism,
-    app_id: AppIdOutcome,
-    result: &Result<Vec<u8>, ServiceError>,
-) -> Entry {
-    let entry = match caller {
-        Some(caller) => Entry::new(outcome, caller, key_id, Some(mechanism)),
-        None => Entry::without_caller(key_id, Some(mechanism)),
-    }
-    .with_app_id(app_id);
-    sign_kind::sign_details(entry, kind, result)
-}
-
-/// Records `entry` and only then gives the reply: if it cannot be recorded nothing is returned but
-/// `AuditUnavailable`.
-pub(crate) async fn record_sign(
-    sink: &Arc<dyn AuditSink>,
-    entry: Entry,
-    result: Result<Vec<u8>, ServiceError>,
-) -> Result<Vec<u8>, ServiceError> {
-    let sink = Arc::clone(sink);
-    match run_on_thread(move || sink.record(&entry)).await {
-        Some(Ok(())) => result,
-        _ => Err(ServiceError::AuditUnavailable),
-    }
-}
 
 /// What a `Sign` call records: the outcome, the caller if known, the reply, and the storage kind of the record that
 /// was read (none when no record was read).
@@ -501,6 +461,28 @@ where
         .await
     }
 
+    /// Signs every item with key `id`, after polkit approves this one batch; all or none.
+    #[allow(clippy::too_many_arguments)] // the wire signature of the method
+    async fn sign_batch(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        id: String,
+        mechanism: u32,
+        hash: u32,
+        salt_len: u32,
+        items: Vec<Vec<u8>>,
+        title: String,
+    ) -> Result<Vec<Vec<u8>>, ServiceError> {
+        self.sign_batch_call(
+            header.sender().map(zbus::names::UniqueName::as_str),
+            &id,
+            (mechanism, hash, salt_len),
+            items,
+            &title,
+        )
+        .await
+    }
+
     /// Signs `data` with key `id`, after polkit approves this one call.
     async fn sign(
         &self,
@@ -536,9 +518,12 @@ mod replace;
 mod request;
 use request::check_id;
 pub use request::{
-    ImportRequest, RequestError, SignRequest, parse_delete_request, parse_import_request,
-    parse_sign_request,
+    BatchRequest, ImportRequest, RequestError, SignRequest, parse_delete_request,
+    parse_import_request, parse_sign_batch_request, parse_sign_request,
 };
+mod entry;
+pub(crate) use entry::{audit_parts, record_sign, sign_entry};
+mod sign_batch;
 mod sign_kind;
 mod who;
 pub(crate) use sign_kind::sign_with_record;

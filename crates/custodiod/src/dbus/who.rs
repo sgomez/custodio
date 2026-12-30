@@ -26,6 +26,21 @@ impl Who {
         details(&self.program, &operation(clean::key_id(id)))
     }
 
+    /// The polkit details of a `SignBatch` of `count` signatures with key `id`.
+    pub(crate) fn batch_details(
+        &self,
+        id: &str,
+        count: usize,
+        title: Option<clean::Title>,
+    ) -> Details {
+        let operation = Operation::SignBatch {
+            key: clean::key_id(id),
+            count: u32::try_from(count).unwrap_or(u32::MAX),
+            title,
+        };
+        details(&self.program, &operation)
+    }
+
     /// The polkit details of the import of a `.p12`, which names no key.
     pub(crate) fn import_details(&self) -> Details {
         details(&self.program, &Operation::ImportP12)

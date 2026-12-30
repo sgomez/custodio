@@ -79,6 +79,8 @@ mod replace;
 mod replace_audit;
 #[path = "sign.rs"]
 mod sign;
+#[path = "sign_batch.rs"]
+mod sign_batch;
 #[path = "sign_kinds.rs"]
 mod sign_kinds;
 #[path = "snap_socket_dir.rs"]

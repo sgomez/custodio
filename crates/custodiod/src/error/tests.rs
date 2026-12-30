@@ -81,6 +81,8 @@ fn request_errors_are_invalid_args() {
         RequestError::BadSaltLength,
         RequestError::DataTooLarge,
         RequestError::PasswordTooLarge,
+        RequestError::BadBatchSize,
+        RequestError::BadTitle,
     ] {
         assert_eq!(ServiceError::from(&e), ServiceError::InvalidArgs, "{e:?}");
     }

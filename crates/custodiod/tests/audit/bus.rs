@@ -273,6 +273,36 @@ impl Fixture {
     where
         C: CallerCredentials + Send + Sync + 'static,
     {
+        Self::start_keyed(
+            answer,
+            credentials,
+            sink,
+            decoder,
+            (source, comm, remembered),
+            None,
+        )
+        .await
+    }
+
+    /// As [`Fixture::start_remembering`], with the credential service the keys are decrypted with (the default is
+    /// the in-memory one the tests import with).
+    // Used by `tests/sign_batch.rs`.
+    #[allow(dead_code)]
+    pub async fn start_keyed<C>(
+        answer: Answer,
+        credentials: impl FnOnce(&Connection) -> C,
+        sink: Arc<dyn AuditSink>,
+        decoder: Option<Arc<dyn P12Decoder>>,
+        (source, comm, remembered): (
+            Option<custodiod::app_id_source::GuardedSource>,
+            Option<CommReader>,
+            Option<Arc<custodiod::remembered::Remembered>>,
+        ),
+        key_creds: Option<Arc<dyn custodiod::creds::Credentials>>,
+    ) -> Result<Self, Box<dyn Error>>
+    where
+        C: CallerCredentials + Send + Sync + 'static,
+    {
         let bus = Bus::start()?;
         let answer = Arc::new(Mutex::new(answer));
         let asked = Arc::new(Mutex::new(Vec::new()));
@@ -300,15 +330,16 @@ impl Fixture {
         let state = tempfile::tempdir()?;
         let store = Arc::new(KeyStore::open(state.path().join("keys"))?);
         let service = bus.connect().await?;
-        let mut object = Custodio::new(
-            store.clone(),
-            PolkitAuthorizer::new(service.clone()),
-            credentials(&service),
-            sink,
-        )
-        .with_key_credentials(std::sync::Arc::new(
-            custodiod::creds::memory::MemoryCreds::host(),
-        ));
+        let mut object =
+            Custodio::new(
+                store.clone(),
+                PolkitAuthorizer::new(service.clone()),
+                credentials(&service),
+                sink,
+            )
+            .with_key_credentials(key_creds.unwrap_or_else(|| {
+                std::sync::Arc::new(custodiod::creds::memory::MemoryCreds::host())
+            }));
         if let Some(decoder) = decoder {
             object = object.with_decoder(decoder);
         }

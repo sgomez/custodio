@@ -1,6 +1,6 @@
 use super::*;
 use crate::import::MAX_P12_LEN;
-use crate::sign::PssHash;
+use crate::sign::{Mechanism, PssHash};
 use secrecy::SecretString;
 
 #[test]
@@ -109,6 +109,11 @@ fn request_errors_display() {
         ),
         (RequestError::DataTooLarge, "data too large"),
         (RequestError::PasswordTooLarge, "password too large"),
+        (
+            RequestError::BadBatchSize,
+            "a batch needs between one and the maximum number of items",
+        ),
+        (RequestError::BadTitle, "invalid title"),
     ] {
         assert_eq!(e.to_string(), want);
     }

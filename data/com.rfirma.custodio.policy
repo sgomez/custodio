@@ -22,6 +22,19 @@
     <annotate key="org.freedesktop.policykit.owner">unix-user:custodio</annotate>
   </action>
 
+  <action id="com.rfirma.custodio.sign-batch">
+    <description>Sign several documents with a custodied key</description>
+    <message>Authentication is required to sign several documents with a key held by Custodio</message>
+    <defaults>
+      <!-- auth_self, never auth_self_keep: one approval covers this one list, never the next. -->
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <!-- Owner annotation: as for com.rfirma.custodio.sign. -->
+    <annotate key="org.freedesktop.policykit.owner">unix-user:custodio</annotate>
+  </action>
+
   <action id="com.rfirma.custodio.import-certificate">
     <description>Import a certificate and key into Custodio</description>
     <message>Authentication is required to import a certificate and key into Custodio</message>

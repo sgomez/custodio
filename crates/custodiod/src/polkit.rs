@@ -17,6 +17,8 @@ use zbus::{Fd, Variant};
 
 /// polkit action that guards every signature.
 pub const ACTION_ID: &str = "com.rfirma.custodio.sign";
+/// polkit action that guards every `SignBatch`: one question for the whole list.
+pub const BATCH_ACTION_ID: &str = "com.rfirma.custodio.sign-batch";
 /// polkit action that guards every import of a `.p12`.
 pub const IMPORT_ACTION_ID: &str = "com.rfirma.custodio.import-certificate";
 /// polkit action that guards every deletion of a key.

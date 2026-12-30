@@ -6,8 +6,9 @@ use secrecy::SecretString;
 
 use super::{
     CERT_SUFFIX, CKM_ECDSA, CKM_RSA_PKCS, CKM_RSA_PKCS_PSS, CKM_SHA256, CKM_SHA384, CKM_SHA512,
-    MAX_ID_LEN, MAX_PASSWORD_LEN, MAX_SIGN_DATA_LEN,
+    MAX_BATCH_ITEMS, MAX_ID_LEN, MAX_PASSWORD_LEN, MAX_SIGN_DATA_LEN,
 };
+use crate::dialog::clean::{self, Title, TitleOutcome};
 use crate::import::MAX_P12_LEN;
 use crate::sign::{Mechanism, PssHash};
 
@@ -20,6 +21,10 @@ pub enum RequestError {
     BadSaltLength,
     DataTooLarge,
     PasswordTooLarge,
+    /// A batch with no item or more than [`MAX_BATCH_ITEMS`].
+    BadBatchSize,
+    /// A batch title that fails `dialog::clean::title`.
+    BadTitle,
 }
 
 impl fmt::Display for RequestError {
@@ -31,6 +36,8 @@ impl fmt::Display for RequestError {
             Self::BadSaltLength => "unexpected salt length for the mechanism",
             Self::DataTooLarge => "data too large",
             Self::PasswordTooLarge => "password too large",
+            Self::BadBatchSize => "a batch needs between one and the maximum number of items",
+            Self::BadTitle => "invalid title",
         })
     }
 }
@@ -42,6 +49,14 @@ impl std::error::Error for RequestError {}
 pub struct SignRequest {
     pub id: String,
     pub mechanism: Mechanism,
+}
+
+/// A checked `SignBatch` request.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BatchRequest {
+    pub sign: SignRequest,
+    /// The cleaned title, none if the client gave none.
+    pub title: Option<Title>,
 }
 
 /// A checked `ImportP12` request.
@@ -120,6 +135,32 @@ pub fn parse_sign_request(
         id: id.to_owned(),
         mechanism,
     })
+}
+
+/// Check the arguments of `SignBatch`: the arguments of `Sign` for the key and for every item, the number of items and
+/// the title. Any failure rejects the whole call.
+///
+/// # Errors
+/// See [`RequestError`].
+pub fn parse_sign_batch_request(
+    id: &str,
+    (mechanism, hash, salt_len): (u32, u32, u32),
+    items: &[Vec<u8>],
+    title: &str,
+) -> Result<BatchRequest, RequestError> {
+    if items.is_empty() || items.len() > MAX_BATCH_ITEMS {
+        return Err(RequestError::BadBatchSize);
+    }
+    let sign = parse_sign_request(id, mechanism, hash, salt_len, &[])?;
+    for item in items {
+        parse_sign_request(id, mechanism, hash, salt_len, item)?;
+    }
+    let title = match clean::title(title) {
+        TitleOutcome::None => None,
+        TitleOutcome::Valid(t) => Some(t),
+        TitleOutcome::Refused => return Err(RequestError::BadTitle),
+    };
+    Ok(BatchRequest { sign, title })
 }
 
 /// Check the arguments of `ImportP12`. The file itself is checked by `parse_p12`.
