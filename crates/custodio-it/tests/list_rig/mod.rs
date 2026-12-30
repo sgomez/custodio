@@ -66,7 +66,17 @@ impl CallerCredentials for Switch {
 }
 
 #[derive(Clone, Default)]
-pub struct CountingPolkit(Arc<Mutex<Vec<String>>>);
+pub struct CountingPolkit(Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<String>>>);
+
+impl CountingPolkit {
+    /// From now on polkit refuses the actions whose id ends with `suffix`.
+    pub fn deny(&self, suffix: &str) {
+        self.1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(suffix.to_owned());
+    }
+}
 
 impl Authorizer for CountingPolkit {
     fn authorize(
@@ -79,7 +89,17 @@ impl Authorizer for CountingPolkit {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(action.to_owned());
-        std::future::ready(Ok(()))
+        let denied = self
+            .1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|s| action.ends_with(s.as_str()));
+        std::future::ready(if denied {
+            Err(AuthError::Denied)
+        } else {
+            Ok(())
+        })
     }
 }
 

@@ -1,5 +1,9 @@
 //! What the completion tests share: the real `custodio` binary, the rig's bus as its system bus,
 //! and a snapshot of a directory.
+#![allow(
+    dead_code,
+    reason = "each test crate that includes the rig uses a different part of it"
+)]
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -54,6 +58,59 @@ pub fn key_ids(address: &str) -> Result<Output, Box<dyn Error>> {
         .envs(profile_file())
         .stdin(Stdio::null())
         .output()?)
+}
+
+/// `custodio <args>` with `address` as the system bus and no terminal: stdin is not a tty, so no
+/// polkit agent starts.
+pub fn run(address: &str, args: &[&str]) -> Result<Output, Box<dyn Error>> {
+    Ok(Command::new(binary()?)
+        .args(args)
+        .env_clear()
+        .env("DBUS_SYSTEM_BUS_ADDRESS", address)
+        .envs(profile_file())
+        .stdin(Stdio::null())
+        .output()?)
+}
+
+/// `custodio <args>` on a pseudo-terminal made by `script(1)`, typing `password` once the prompt
+/// is shown (the prompt flushes earlier input). Returns the exit status and the terminal's text.
+pub fn run_typing(
+    address: &str,
+    args: &[&str],
+    password: &str,
+) -> Result<(i32, String), Box<dyn Error>> {
+    use std::io::{Read, Write};
+    let line = std::iter::once(binary()?.display().to_string())
+        .chain(args.iter().map(|a| format!("'{a}'")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut child = Command::new("script")
+        .args(["-qec", &line, "/dev/null"])
+        .env_clear()
+        .env("DBUS_SYSTEM_BUS_ADDRESS", address)
+        .envs(profile_file())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    let mut stdout = child.stdout.take().ok_or("no stdout")?;
+    let mut seen = Vec::new();
+    let mut byte = [0u8; 1];
+    while !seen.ends_with(b": ") {
+        if stdout.read(&mut byte)? == 0 {
+            return Err("the command ended before its prompt".into());
+        }
+        seen.push(byte[0]);
+    }
+    writeln!(stdin, "{password}")?;
+    stdin.flush()?;
+    stdout.read_to_end(&mut seen)?;
+    let status = child.wait()?;
+    drop(stdin);
+    Ok((
+        status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&seen).into_owned(),
+    ))
 }
 
 /// Every file under `dir` with its bytes, and every directory: equal before and after means
