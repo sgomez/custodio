@@ -3,7 +3,7 @@
 # skipped (the snap route does not depend on the TPM kind; SPEC puts the group in full). The Firefox snap was installed from stable by e2e/vm/run.sh (overlapping with
 # the setup); this waits for the end of that install on a condition.
 #   snap-record  snap-socket-dir  snap-list-keys  snap-sign-rsa  snap-sign-ec  snap-polkit-per-signature  snap-journal-label
-#   snap-bus-denied  snap-refused-unconfined  snap-refused-root  snap-refused-other-snap  snap-unknown-methods
+#   snap-bus-denied  snap-refused-unconfined  snap-refused-root  snap-refused-other-snap  snap-unknown-methods  snap-dialog-names  snap-remembered (F239)
 # The judges are e2e/vm/snap.py (snap-lib.sh); the evidence is collected here and by snap-user.sh (alice's session), in $WORK/snap.
 # A label that is not snap.firefox.* in enforce mode, an unreachable socket and a bus call that goes through FAIL the run (acceptance 18); they are never skipped.
 set -euo pipefail
@@ -12,7 +12,7 @@ fail() { echo "e2e: FAIL: $*" >&2; exit 1; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=e2e/report.sh
 source "$here/../report.sh"
-SNAP_CASES="snap-record snap-socket-dir snap-list-keys snap-sign-rsa snap-sign-ec snap-polkit-per-signature snap-journal-label snap-bus-denied snap-refused-unconfined snap-refused-root snap-refused-other-snap snap-unknown-methods"
+SNAP_CASES="snap-record snap-socket-dir snap-list-keys snap-sign-rsa snap-sign-ec snap-polkit-per-signature snap-journal-label snap-bus-denied snap-refused-unconfined snap-refused-root snap-refused-other-snap snap-unknown-methods snap-dialog-names snap-remembered"
 mode=${E2E_TPM:-swtpm}
 if [ -z "${E2E_VM:-}" ] || [ "$mode" != swtpm ]; then
     for c in $SNAP_CASES; do case_skip "$c" "E2E_TPM=$mode: the snap group runs in the full VM mode; the route does not depend on the TPM kind"; done
@@ -143,6 +143,12 @@ user_phase alice unknown
 um_state > "$SN/um.state.after"; um_keys > "$SN/um.keys.after"
 um_entries > "$SN/um.journal.after"
 wc -l < "$SN/agent-alice/requests" > "$SN/um.agent.after"
+
+# F239: the polkit message of a Sign through the socket, and the remembered approval of a `15s` key over new connections; last, so the counts above do not move
+c2=$(cursor)
+user_phase alice dialog
+journalctl --sync
+journalctl --after-cursor="$c2" _SYSTEMD_UNIT=custodio.service CUSTODIO_OPERATION=sign -o json --no-pager > "$SN/dlg.journal.json"
 
 problems=''
 for c in $SNAP_CASES; do

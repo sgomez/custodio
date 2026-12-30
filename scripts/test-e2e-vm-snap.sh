@@ -11,7 +11,7 @@ bad() { echo "test-e2e-vm-snap: $*" >&2; fail=1; }
 E=$ROOT/e2e
 # shellcheck source=e2e/vm/snap-lib.sh
 source "$E/vm/snap-lib.sh"
-CASES="snap-record snap-socket-dir snap-list-keys snap-sign-rsa snap-sign-ec snap-polkit-per-signature snap-journal-label snap-bus-denied snap-refused-unconfined snap-refused-root snap-refused-other-snap snap-unknown-methods"
+CASES="snap-record snap-socket-dir snap-list-keys snap-sign-rsa snap-sign-ec snap-polkit-per-signature snap-journal-label snap-bus-denied snap-refused-unconfined snap-refused-root snap-refused-other-snap snap-unknown-methods snap-dialog-names snap-remembered"
 LABEL='snap.firefox.firefox (enforce)'
 
 # ---- fixtures: a complete good evidence directory
@@ -79,6 +79,20 @@ echo "custodiod: peer refused: the peer's label is refused: peer is another snap
 echo 'snap.e2e-other.app (enforce)' > other.label; echo connected > other.connect
 for m in ImportP12 DeleteKey ReplaceCertificate; do echo "error org.freedesktop.DBus.Error.UnknownMethod: no such method $m" > um-$m.out; done
 for n in keys state journal agent; do echo "same-$n" > um.$n.before; echo "same-$n" > um.$n.after; done
+# F239: the dialog and remembered cases: three earlier requests, then one Sign on an always key, the change to 15s, three signatures of one process, one of another
+S=com.rfirma.custodio.sign
+{ for i in 1 2 3; do printf 'approve %s\n' $S; done; printf 'approve %s\napprove com.rfirma.custodio.change-policy\napprove %s\napprove %s\n' $S $S $S; } > dlg.requests
+{ for i in 1 2 3; do printf '%s\tThe snap firefox asks to sign with the key sn-alice-rsa.\n' $S; done
+  printf '%s\tThe snap firefox asks to sign with the key sn-alice-ec.\n' $S
+  printf 'com.rfirma.custodio.change-policy\tThe snap firefox asks to let the key sn-alice-rsa sign without asking again for 15 seconds after each approval, for the same program.\n'
+  printf '%s\tThe snap firefox asks to sign with the key sn-alice-rsa. If you approve, this program may sign again with this key for 15 seconds.\n' $S $S; } > dlg.messages
+printf 'ec0 3\nec1 4\nconf1 5\na1 6\nb1 7\n' > dlg.counts
+printf 'pid\t5001\n' > dlg-ec.out; echo 0 > dlg-ec.rc
+printf 'pid\t5002\n' > rem-a.out; echo 0 > rem-a.rc
+printf 'pid\t5003\n' > rem-b.out; echo 0 > rem-b.rc
+echo 0 > dlg-confirm.rc
+ent() { printf '{"CUSTODIO_OPERATION":"sign","CUSTODIO_KEY_ID":"%s","CUSTODIO_PID":"%s","CUSTODIO_OUTCOME":"signed","CUSTODIO_TRANSPORT":"socket","CUSTODIO_PEER_LABEL":"%s","__REALTIME_TIMESTAMP":"%s"%s}\n' "$1" "$2" "$LABEL" "$3" "$4"; }
+{ ent sn-alice-ec 5001 100 ''; ent sn-alice-rsa 5002 200 ''; ent sn-alice-rsa 5002 201 ',"CUSTODIO_REMEMBERED":"yes"'; ent sn-alice-rsa 5002 202 ',"CUSTODIO_REMEMBERED":"yes"'; ent sn-alice-rsa 5003 300 ''; } > dlg.journal.json
 cd "$ROOT"
 
 judge_all() { local c; for c in $CASES; do snap_problems "$c" "$1"; done; }
@@ -108,6 +122,17 @@ ctl root-new-sign snap-refused-root 'echo 4 > root.signs.after'
 ctl other-wrong-reason snap-refused-other-snap "echo 'custodiod: peer refused: the peers label is refused: peer is unconfined' > other.refusal.log"
 ctl um-success snap-unknown-methods "echo ok > um-ImportP12.out"
 
+ctl dlg-no-snap-name snap-dialog-names "sed -i 's/The snap firefox asks to sign with the key sn-alice-ec/An unknown program asks to sign with the key sn-alice-ec/' dlg.messages"
+ctl dlg-no-key snap-dialog-names "sed -i 's/with the key sn-alice-ec/with an unknown key/' dlg.messages"
+ctl dlg-two-requests snap-dialog-names "echo 'ec1 5' > dlg.counts.t; sed -i '/^ec1/d' dlg.counts; cat dlg.counts.t >> dlg.counts"
+ctl dlg-not-from-socket snap-dialog-names "sed -i 's/\"CUSTODIO_TRANSPORT\":\"socket\"/\"CUSTODIO_TRANSPORT\":\"bus\"/' dlg.journal.json"
+MSG='asked' ctl rem-second-asks snap-remembered "sed -i 's/^a1 6/a1 7/' dlg.counts"
+ctl rem-no-mark snap-remembered "sed -i 's/,\"CUSTODIO_REMEMBERED\":\"yes\"//' dlg.journal.json"
+ctl rem-other-process-marked snap-remembered "sed -i 's/\(\"CUSTODIO_PID\":\"5003\"\)/\1,\"CUSTODIO_REMEMBERED\":\"yes\"/' dlg.journal.json"
+ctl rem-same-process snap-remembered "echo 'pid	5002' > rem-b.out"
+ctl rem-no-15s-sentence snap-remembered "sed -i 's/ If you approve, this program may sign again with this key for 15 seconds\\.//' dlg.messages"
+ctl rem-confirm-failed snap-remembered "echo 1 > dlg-confirm.rc"
+
 # ---- the profile the guest's place phase makes, then the real command registers it (F179's harness, F183's command)
 bin=$ROOT/target/debug/custodio-cli
 cargo build --quiet --locked -p custodio-cli || bad "the command could not be built"
@@ -136,7 +161,7 @@ p=$(snap_problems snap-record "$tmp/c-real"); [ -z "$p" ] || bad "the judge reje
     printf '%s\n' $CASES > "$tmp/sel"
     out=$(bash "$E/vm/snap.sh" 2>&1) || exit 1
     n=$(grep -c '^E2E-CASE skipped snap-' <<< "$out")
-    [ "$n" = 12 ] || { echo "lacking reports $n skipped cases, not 12: $out" >&2; exit 1; }
-) || bad "snap.sh in the lacking mode does not skip the twelve cases"
+    [ "$n" = 14 ] || { echo "lacking reports $n skipped cases, not 14: $out" >&2; exit 1; }
+) || bad "snap.sh in the lacking mode does not skip the fourteen cases"
 [ "$fail" -eq 0 ] || exit 1
 echo "test-e2e-vm-snap: ok"

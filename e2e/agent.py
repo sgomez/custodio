@@ -3,7 +3,7 @@
 BeginAuthentication according to the word in $E2E_DIR/mode: "approve" completes the authentication
 through polkit's agent helper (the PAM stack accepts anyone), "deny" cancels. Each request is
 appended to $E2E_DIR/requests as "<mode> <action>", and (F95) its polkit subject to $E2E_DIR/subjects as
-"<action> <polkit.subject-pid> <uid of the identity>"."""
+"<action> <polkit.subject-pid> <uid of the identity>", and (F239) its message to $E2E_DIR/messages as "<action><TAB><message>" in the same order as the requests."""
 import os
 import socket
 import stat
@@ -62,6 +62,8 @@ def on_call(_conn, _sender, _path, _iface, method, params, invocation):
     decision = mode()
     with open(os.path.join(E2E_DIR, "requests"), "a") as f:
         f.write(f"{decision} {action_id}\n")
+    with open(os.path.join(E2E_DIR, "messages"), "a") as f:
+        f.write(f"{action_id}\t{_message}\n")
     uids = ",".join(str(ident[1].get("uid")) for ident in _identities if ident[0] == "unix-user") or "-"
     with open(os.path.join(E2E_DIR, "subjects"), "a") as f:
         f.write(f"{action_id} {_details.get('polkit.subject-pid', '-')} {uids}\n")

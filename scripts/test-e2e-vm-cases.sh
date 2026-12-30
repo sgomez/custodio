@@ -119,7 +119,7 @@ done
 
 # ---- snap (F179): the group runs in full; skipped there is refused even when the skip list names it; in lacking the group is skipped and accepted
 SNAP_IDS=$(ids "$LIST" | grep '^snap-')
-[ "$(wc -l <<< "$SNAP_IDS")" = 12 ] || bad "the list has not the twelve snap-* cases"
+[ "$(wc -l <<< "$SNAP_IDS")" = 14 ] || bad "the list has not the fourteen snap-* cases"
 out_for "$tmp/sn1" -snap-sign-rsa; expect_fail snap-missing "case 'snap-sign-rsa' was not reported" swtpm "$tmp/sn1"
 out_for "$tmp/sn2" "run snap-sign-ec"; expect_fail snap-twice "case 'snap-sign-ec' reported twice" swtpm "$tmp/sn2"
 out_for "$tmp/sn3" "run snap-bogus"; expect_fail snap-unknown "unknown case 'snap-bogus'" swtpm "$tmp/sn3"
