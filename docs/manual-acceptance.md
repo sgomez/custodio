@@ -1208,7 +1208,7 @@ ok    Firefox (snap)  efgh5678.default: registered
 
 ```console
 $ custodio list
-ana  ecdsa-p256  encrypted-host  custodio test p256  2126-10-03
+ana  ecdsa-p256  encrypted-host  always  custodio test p256  2126-10-03
 
 Note: encrypted-tpm and encrypted-host keys are files that root can use while the machine runs.
 ```

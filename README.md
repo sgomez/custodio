@@ -62,14 +62,14 @@ lose the key in Custodio, only the original `.p12` brings it back; Custodio cann
 
 ```console
 $ custodio list
-ana  ecdsa-p256  encrypted-host  custodio test p256  2126-10-03
+ana  ecdsa-p256  encrypted-host  always  custodio test p256  2126-10-03
 
 Note: encrypted-tpm and encrypted-host keys are files that root can use while the machine runs.
 ```
 
-Each row is a key: its id, key type, storage kind, the common name of its certificate and the day its certificate expires,
+Each row is a key: its id, key type, storage kind, its confirmation policy (`always`, or `15s` once you have run `custodio confirm`), the common name of its certificate and the day its certificate expires,
 followed by `expired` once it has, or `expires soon` within 30 days. On a terminal a header row (ID, TYPE, STORAGE,
-SUBJECT, EXPIRES) comes first; a script gets the rows only. Text from a certificate is shown with its control characters
+POLICY, SUBJECT, EXPIRES) comes first; a script gets the rows only. Text from a certificate is shown with its control characters
 escaped, so it cannot change your screen. `custodio list ana` shows that one key in full, and `custodio list -v` every
 key: the whole subject, the issuer, the serial number, the start and end of the validity and the SHA-256 fingerprint of
 the certificate.
