@@ -179,3 +179,7 @@ with an empty context.
 - Done: `SignBatch` (`dbus/sign_batch.rs`, `entry.rs`, `request.rs`), new polkit action, `docs/api.md` entry, files on the `mutants` line; 17 `sign_batch::` tests (sweeps per mechanism, rejections with literal 9, order, denial/unavailable, injected failures and park via a credentials double, `15s`, `ListKeys` during a batch, snap socket, non-ASCII title).
 - Passed on this tree: `just quick`, `sign_batch::` nextest, `just api-contract`, `scripts/test-docs-api.sh`, `just bus-policy`, `just fixture-seams`, `just mutants-diff F240` (0 missed).
 - Next: the loop runs the verify.
+
+### 2026-12-30 — F240 — attempt 2 (findings fix)
+- Done: the two looping tests in `sign_batch/failures.rs` are now separate tests (3 for denial/challenge/unavailable, 6 for cause × position 0/1/3) over shared `async fn`s; 24 `sign_batch::` tests, parallel. Test-only change: product code untouched, so the attempt 1 mutants run (0 missed) stands.
+- Passed: `just quick`, `sign_batch::` nextest.

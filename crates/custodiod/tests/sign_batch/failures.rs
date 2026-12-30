@@ -19,60 +19,82 @@ async fn ec_batch(rig: &Rig, n: usize) -> Result<Vec<Vec<u8>>, String> {
     rig.batch(id, p, &items(n), "").await
 }
 
-#[test]
-fn a_denial_and_an_unavailable_polkit_sign_nothing() -> TestResult {
-    zbus::block_on(async {
-        for (answer, error, outcome) in [
-            (Answer::No, "PolkitDenied", Outcome::Denied),
-            (Answer::Challenge, "PolkitDenied", Outcome::Denied),
-            (
-                Answer::Fail,
-                "AuthorizationUnavailable",
-                Outcome::AuthorizationUnavailable,
-            ),
-        ] {
-            let rig = start().await?;
-            rig.f.set_answer(answer);
-            assert_eq!(ec_batch(&rig, 3).await, Err(format!("{PREFIX}{error}")));
-            assert_eq!(rig.questions(), 1);
-            assert_eq!(rig.spy.attempts(), 0, "nothing was signed");
-            let entries = rig.sink.entries();
-            assert_eq!(entries.len(), 1);
-            assert_entry(
-                &entries[0],
-                "ec",
-                AuditMechanism::from(&custodiod::sign::Mechanism::Ecdsa),
-                outcome,
-            );
-        }
-        Ok(())
-    })
+async fn nothing_is_signed(answer: Answer, error: &str, outcome: Outcome) -> TestResult {
+    let rig = start().await?;
+    rig.f.set_answer(answer);
+    assert_eq!(ec_batch(&rig, 3).await, Err(format!("{PREFIX}{error}")));
+    assert_eq!(rig.questions(), 1);
+    assert_eq!(rig.spy.attempts(), 0, "nothing was signed");
+    let entries = rig.sink.entries();
+    assert_eq!(entries.len(), 1);
+    assert_entry(
+        &entries[0],
+        "ec",
+        AuditMechanism::from(&custodiod::sign::Mechanism::Ecdsa),
+        outcome,
+    );
+    Ok(())
 }
 
 #[test]
-fn a_failing_item_returns_no_signature_and_the_error_sign_reports() -> TestResult {
-    zbus::block_on(async {
-        for (cause, error) in [
-            (CredsError::CannotDecrypt, "KeyLost"),
-            (CredsError::Unavailable, "TemporarilyUnavailable"),
-        ] {
-            for at in [0, 1, 3] {
-                let rig = start().await?;
-                rig.spy.fail_at(at, cause);
-                assert_eq!(ec_batch(&rig, 4).await, Err(format!("{PREFIX}{error}")));
-                assert_eq!(
-                    rig.spy.attempts(),
-                    at + 1,
-                    "the items were attempted in order up to the failure"
-                );
-                assert_eq!(rig.questions(), 1);
-                let entries = rig.sink.entries();
-                assert_eq!(entries.len(), 1);
-                assert_eq!(entries[0].outcome(), Outcome::SigningFailed);
-            }
+fn a_denial_signs_nothing() -> TestResult {
+    zbus::block_on(nothing_is_signed(
+        Answer::No,
+        "PolkitDenied",
+        Outcome::Denied,
+    ))
+}
+
+#[test]
+fn a_challenge_signs_nothing() -> TestResult {
+    zbus::block_on(nothing_is_signed(
+        Answer::Challenge,
+        "PolkitDenied",
+        Outcome::Denied,
+    ))
+}
+
+#[test]
+fn an_unavailable_polkit_signs_nothing() -> TestResult {
+    zbus::block_on(nothing_is_signed(
+        Answer::Fail,
+        "AuthorizationUnavailable",
+        Outcome::AuthorizationUnavailable,
+    ))
+}
+
+async fn failing_item(cause: CredsError, error: &str, at: usize) -> TestResult {
+    let rig = start().await?;
+    rig.spy.fail_at(at, cause);
+    assert_eq!(ec_batch(&rig, 4).await, Err(format!("{PREFIX}{error}")));
+    assert_eq!(
+        rig.spy.attempts(),
+        at + 1,
+        "the items were attempted in order up to the failure"
+    );
+    assert_eq!(rig.questions(), 1);
+    let entries = rig.sink.entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].outcome(), Outcome::SigningFailed);
+    Ok(())
+}
+
+macro_rules! failing_item_tests {
+    ($($name:ident: $cause:expr, $error:literal, $at:literal;)*) => {$(
+        #[test]
+        fn $name() -> TestResult {
+            zbus::block_on(failing_item($cause, $error, $at))
         }
-        Ok(())
-    })
+    )*};
+}
+
+failing_item_tests! {
+    a_lost_key_at_the_first_item_returns_nothing: CredsError::CannotDecrypt, "KeyLost", 0;
+    a_lost_key_at_a_middle_item_returns_nothing: CredsError::CannotDecrypt, "KeyLost", 1;
+    a_lost_key_at_the_last_item_returns_nothing: CredsError::CannotDecrypt, "KeyLost", 3;
+    an_unavailable_key_at_the_first_item_returns_nothing: CredsError::Unavailable, "TemporarilyUnavailable", 0;
+    an_unavailable_key_at_a_middle_item_returns_nothing: CredsError::Unavailable, "TemporarilyUnavailable", 1;
+    an_unavailable_key_at_the_last_item_returns_nothing: CredsError::Unavailable, "TemporarilyUnavailable", 3;
 }
 
 #[test]
