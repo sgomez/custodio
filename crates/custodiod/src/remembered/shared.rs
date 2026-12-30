@@ -95,6 +95,9 @@ pub struct Ran {
 /// The remembered approvals of the service.
 pub struct Remembered {
     state: Mutex<State>,
+    /// Ticks of any watch that found its process still holding something (a test counter).
+    #[cfg(feature = "test-seam")]
+    held_ticks: std::sync::atomic::AtomicUsize,
 }
 
 /// What a call does next, after its decision.
@@ -125,6 +128,8 @@ impl Remembered {
                 slots: HashMap::new(),
                 watched: HashSet::new(),
             }),
+            #[cfg(feature = "test-seam")]
+            held_ticks: std::sync::atomic::AtomicUsize::new(0),
         })
     }
 
@@ -175,6 +180,13 @@ impl Remembered {
         self.lock().watched.len()
     }
 
+    /// How many watch ticks found their process still holding something (a test accessor).
+    #[cfg(feature = "test-seam")]
+    #[must_use]
+    pub fn held_ticks(&self) -> usize {
+        self.held_ticks.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// How many dialogs are open (a test accessor).
     #[cfg(feature = "test-seam")]
     #[must_use]
@@ -211,6 +223,9 @@ impl Remembered {
                         st.watched.remove(&identity);
                         return;
                     }
+                    #[cfg(feature = "test-seam")]
+                    self.held_ticks
+                        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 }
                 // Readable (the process exited) or a failure: the process is no longer trusted.
                 Ok(_) | Err(_) => {

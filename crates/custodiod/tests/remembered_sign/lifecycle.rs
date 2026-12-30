@@ -12,11 +12,11 @@ fn the_watch_of_a_process_ends_when_it_holds_nothing_and_stays_while_it_does() -
         approved(&rig).await?;
         assert_eq!(rig.remembered.watching(), 1);
         // A tick of the watch passes while the approval is live: the watch stays.
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(1_300) {
-            wait_for("a turn", || true).await;
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        let ticks = rig.remembered.held_ticks();
+        wait_for("a tick of the watch", || {
+            rig.remembered.held_ticks() > ticks
+        })
+        .await;
         assert_eq!(rig.remembered.watching(), 1);
         rig.remembered.key_deleted(uid(), "k");
         wait_for("the watch to end", || rig.remembered.watching() == 0).await;
@@ -126,10 +126,11 @@ fn the_watch_stays_while_a_dialog_is_open() -> TestResult {
         let deny = AtomicBool::new(false);
         let mut a = call(&rig, &subject, &pidfd, &deny);
         assert!(!poll_once(&mut a).await);
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(1_300) {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        let ticks = rig.remembered.held_ticks();
+        wait_for("a tick of the watch", || {
+            rig.remembered.held_ticks() > ticks
+        })
+        .await;
         assert_eq!(rig.remembered.watching(), 1, "an open dialog is held");
         drop(a);
         wait_for("the watch to end", || rig.remembered.watching() == 0).await;
