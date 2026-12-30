@@ -81,6 +81,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         self.remove_record(owner, id)?;
         // The files are gone, so the id is free: a later import must not find it marked.
         self.deletes.restore(owner, id);
+        self.remembered.key_deleted(owner, id);
         Ok(())
     }
 

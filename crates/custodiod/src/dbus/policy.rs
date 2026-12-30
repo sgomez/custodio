@@ -103,7 +103,8 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         self.submit(entry(PolicyOutcome::Changed)).await?;
         self.store
             .set_policy(owner, id, new)
-            .map(|_| ())
-            .map_err(|_| ServiceError::Internal)
+            .map_err(|_| ServiceError::Internal)?;
+        self.remembered.policy_changed(owner, id);
+        Ok(())
     }
 }

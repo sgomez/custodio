@@ -253,6 +253,25 @@ impl Fixture {
     where
         C: CallerCredentials + Send + Sync + 'static,
     {
+        Self::start_remembering(answer, credentials, sink, decoder, (source, comm), None).await
+    }
+
+    /// As [`Fixture::start_all`], with the remembered approvals the test gives (its own clock).
+    #[allow(dead_code)]
+    pub async fn start_remembering<C>(
+        answer: Answer,
+        credentials: impl FnOnce(&Connection) -> C,
+        sink: Arc<dyn AuditSink>,
+        decoder: Option<Arc<dyn P12Decoder>>,
+        (source, comm): (
+            Option<custodiod::app_id_source::GuardedSource>,
+            Option<CommReader>,
+        ),
+        remembered: Option<Arc<custodiod::remembered::Remembered>>,
+    ) -> Result<Self, Box<dyn Error>>
+    where
+        C: CallerCredentials + Send + Sync + 'static,
+    {
         let bus = Bus::start()?;
         let answer = Arc::new(Mutex::new(answer));
         let asked = Arc::new(Mutex::new(Vec::new()));
@@ -291,6 +310,9 @@ impl Fixture {
         ));
         if let Some(decoder) = decoder {
             object = object.with_decoder(decoder);
+        }
+        if let Some(remembered) = remembered {
+            object = object.with_remembered(remembered);
         }
         if let Some(source) = source {
             object = object.with_guarded_app_id_source(source);

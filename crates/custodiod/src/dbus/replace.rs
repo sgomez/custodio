@@ -131,6 +131,9 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             }
             return Err(e);
         }
+        if reply.is_ok() {
+            self.remembered.certificate_replaced(owner, id);
+        }
         reply
     }
 

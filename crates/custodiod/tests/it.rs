@@ -71,6 +71,8 @@ mod policy_store;
 mod polkit;
 #[path = "purge.rs"]
 mod purge;
+#[path = "remembered_sign.rs"]
+mod remembered_sign;
 #[path = "replace.rs"]
 mod replace;
 #[path = "replace_audit.rs"]

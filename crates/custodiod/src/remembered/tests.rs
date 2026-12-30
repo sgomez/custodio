@@ -626,3 +626,26 @@ fn now_is_the_injected_clock() {
     clock.set(7 * SEC);
     assert_eq!(table.now(), 7 * SEC);
 }
+
+#[test]
+fn an_abandoned_waiter_is_not_served_and_holds_reports_what_is_held() {
+    let (mut table, clock, who) = setup();
+    assert!(!table.holds(who.identity));
+    let first = ask(&mut table, &who);
+    let ticket = wait(&mut table, &who);
+    let other = subject(2, "k");
+    assert!(table.holds(who.identity));
+    assert!(!table.holds(other.identity));
+    table.abandon(ticket);
+    // Approved with nobody waiting: nothing to wake, the approval is held until its window ends.
+    let woken = table.finish(
+        first,
+        Outcome::Signed {
+            approved_at: clock.now(),
+        },
+    );
+    assert_eq!(woken, Vec::new());
+    assert!(table.holds(who.identity));
+    clock.advance(WINDOW);
+    assert!(!table.holds(who.identity));
+}

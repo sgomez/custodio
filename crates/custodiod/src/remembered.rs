@@ -11,10 +11,14 @@
 //! `process_exited`. Memory only: nothing here is serialised or written.
 
 mod clock;
+mod identity;
+mod shared;
 
 use std::time::Duration;
 
 pub use clock::{BootClock, Clock};
+pub use identity::identity_of;
+pub use shared::{Ran, Remembered};
 
 /// How long an approval lasts, from the instant polkit approved.
 pub const WINDOW: Duration = Duration::from_secs(15);
@@ -24,7 +28,7 @@ pub const MAX_SIGNATURES: u32 = 6;
 /// The identity of the calling process, opaque to this module. Equality must not hold for a reused pid, so
 /// it is built from the pinned pidfd (its pidfs inode id, unique for the life of the boot), never from the
 /// pid number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Identity(pub u64);
 
 /// Everything an approval matches on: the same process, the same caller uid, the same key owner and key.
@@ -49,7 +53,7 @@ pub enum Operation {
 pub struct DialogId(u64);
 
 /// A call waiting for the dialog of its process and key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Ticket(u64);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -191,6 +195,28 @@ impl<C: Clock> Table<C> {
                 wake: Wake::Gone,
             })
             .collect()
+    }
+
+    /// A waiting call went away before its wakeup: it no longer waits.
+    pub fn abandon(&mut self, ticket: Ticket) {
+        self.waiters.retain(|w| w.ticket != ticket);
+    }
+
+    /// Whether anything of this process is still held: a live approval, an open dialog or a waiting call.
+    pub fn holds(&mut self, identity: Identity) -> bool {
+        let now = self.clock.now();
+        self.approvals.retain(|a| a.live(now));
+        self.approvals
+            .iter()
+            .any(|a| a.subject.identity == identity)
+            || self.dialogs.iter().any(|d| d.subject.identity == identity)
+            || self.waiters.iter().any(|w| w.subject.identity == identity)
+    }
+
+    /// How many approvals, open dialogs and waiting calls the table holds (a test accessor).
+    #[cfg(feature = "test-seam")]
+    pub fn held(&self) -> usize {
+        self.approvals.len() + self.dialogs.len() + self.waiters.len()
     }
 
     pub fn key_deleted(&mut self, owner: u32, key: &str) {

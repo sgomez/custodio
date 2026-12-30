@@ -3,7 +3,7 @@
 //! Every `Sign` call for one of the caller's keys asks polkit and never caches the answer. Argument parsing lives in
 //! plain functions ([`parse_sign_request`], [`parse_import_request`]) so it can be fuzzed.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 
 use zbus::interface;
@@ -20,9 +20,10 @@ use crate::import::{P12Decoder, RealDecoder};
 use crate::offload::run_on_thread;
 use crate::polkit::{ACTION_ID, AuthError, Authorizer};
 use crate::program::{Identifier, NoSource};
+use crate::remembered::{Identity, Remembered, Subject, identity_of};
 use crate::sign::Mechanism;
 use crate::storage::Diagnosis;
-use crate::store::{KeyStore, Kind as StorageKind, Record, StoreError};
+use crate::store::{KeyStore, Kind as StorageKind, Policy, Record, StoreError};
 use crate::tpm::TpmAccess;
 use crate::tpm::open::NoTpm;
 
@@ -120,6 +121,7 @@ pub struct Custodio<A, C> {
     app_ids: Option<GuardedSource>,
     programs: Identifier<NoSource>,
     deletes: delete_state::DeleteState,
+    remembered: Arc<Remembered>,
     storage: Diagnosis,
 }
 
@@ -142,8 +144,17 @@ impl<A, C> Custodio<A, C> {
             app_ids: None,
             programs: Identifier::new(NoSource),
             deletes: delete_state::DeleteState::default(),
+            remembered: Remembered::new(),
             storage: Diagnosis::default(),
         }
+    }
+
+    /// Shares the remembered approvals with another entry point (the snap socket), or gives a test a clock of
+    /// its own. Without it the service has its own, on the shipped clock.
+    #[must_use]
+    pub fn with_remembered(mut self, remembered: Arc<Remembered>) -> Self {
+        self.remembered = remembered;
+        self
     }
 
     /// The result `StateStorage` returns.
@@ -317,25 +328,42 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         }
         let who = self.who((&pidfd, &label), caller.uid).await;
         let attempt = self
-            .authorize_and_sign(sender, caller, key, request, data, &who)
+            .authorize_and_sign((sender, &pidfd), caller, key, request, data, &who)
             .await;
         Ok(Some((attempt, who.app_id)))
     }
 
-    /// Polkit, then the signature with the key already looked up.
+    /// Polkit, then the signature with the key already looked up. A `15s` key of a caller with an identity goes
+    /// through the remembered approval instead.
     async fn authorize_and_sign(
         &self,
-        sender: &str,
+        from: (&str, &Option<OwnedFd>),
         caller: Caller,
         key: Result<Record, ServiceError>,
         request: &SignRequest,
         data: &[u8],
         who: &Who,
     ) -> Attempt {
-        let unavailable = || ServiceError::AuthorizationUnavailable;
+        let (sender, pidfd) = from;
         let kind = key.as_ref().ok().map(Record::kind);
-        let details = who.details(Operation::Sign, &request.id);
-        match self.authorizer.authorize(sender, ACTION_ID, &details).await {
+        if let (Ok(record), Some(pidfd)) = (&key, pidfd)
+            && record.policy() == Policy::Fifteen
+            && let Some(identity) = identity_of(pidfd.as_fd())
+        {
+            let subject = subject(identity, caller, &request.id);
+            let ran = self
+                .remembered
+                .run(
+                    &subject,
+                    pidfd,
+                    || self.ask(sender, who, Operation::SignRemembered, &request.id),
+                    || self.sign_record(record, request.mechanism, data),
+                )
+                .await;
+            return (ran.outcome, Some(caller), ran.result, kind);
+        }
+        let unavailable = || ServiceError::AuthorizationUnavailable;
+        match self.ask(sender, who, Operation::Sign, &request.id).await {
             Ok(()) => {}
             Err(AuthError::Denied) => {
                 let denied = Err(ServiceError::PolkitDenied);
@@ -353,6 +381,28 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             Outcome::SigningFailed
         };
         (outcome, Some(caller), signed, kind)
+    }
+
+    /// One polkit question about a `Sign`, with the details of `operation`.
+    async fn ask(
+        &self,
+        sender: &str,
+        who: &Who,
+        operation: fn(Option<crate::dialog::clean::KeyId>) -> Operation,
+        id: &str,
+    ) -> Result<(), AuthError> {
+        let details = who.details(operation, id);
+        self.authorizer.authorize(sender, ACTION_ID, &details).await
+    }
+}
+
+/// What an approval of this `Sign` matches on.
+fn subject(identity: Identity, caller: Caller, id: &str) -> Subject {
+    Subject {
+        identity,
+        uid: caller.uid,
+        owner: caller.uid,
+        key: id.to_owned(),
     }
 }
 
