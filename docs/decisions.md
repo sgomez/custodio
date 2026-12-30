@@ -267,3 +267,8 @@ Format: a title and three short bullets, a couple of lines each:
 - Decision: `data/custodio.service` has `ProtectProc=default` (`ProcSubset=pid` and every other setting stay, no capability); the exposure ceiling is 0.8 (was 0.7), and the code reads only `/proc/<pid>/comm` of another user's process.
 - Why: under `invisible` the service cannot open another user's `comm`, so every native program showed as unknown (`docs/findings/F233.md`); SPEC Design 1 and acceptance 1 need the name. A person accepted the 0.8.
 - Rejected: `invisible` with native callers always unknown (F30's choice, made before `comm` was known to be hidden); a helper with `CAP_SYS_PTRACE` or root.
+
+## 2026-12-30 — A `15s` key is a version 2 record; `always` stays version 1 (F234)
+- Decision: the policy is stored in the record. `always` is the v0.10.0 bytes (version 1, nothing added); `15s` is version 2: the same layout plus `len(u8) "15s"`. A policy that is not exactly `15s` reads as `always` and is journalled.
+- Why: one file is written atomically with the key and leaves nothing behind when an older build deletes the key, so a new key of the same id cannot inherit a policy.
+- Rejected: a sibling `.policy-<id>` file. v0.10.0 would list and sign the key as `always`, but its delete would leave the file for the next key of that id. Cost of the choice: v0.10.0's `ListKeys` fails while a `15s` key exists (`docs/findings/F234.md`).
