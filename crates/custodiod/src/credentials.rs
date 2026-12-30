@@ -70,12 +70,20 @@ pub trait CallerCredentials {
     }
 }
 
-/// The `LinuxSecurityLabel` of a `GetConnectionCredentials` reply: the bytes, or none if the field is absent or
-/// is not a byte array.
+/// The `LinuxSecurityLabel` of a `GetConnectionCredentials` reply: the label, or none if the field is absent, is
+/// not a byte array, is empty or has a NUL inside.
+///
+/// The D-Bus specification says the array holds the non-zero bytes of the label "followed by a single zero byte"
+/// (dbus-daemon sends `strlen + 1` bytes in `bus/driver.c`; dbus-broker also appends the NUL). Exactly one
+/// trailing NUL is removed; a label without it is taken as it is.
 #[must_use]
 pub fn label_from<S: BuildHasher>(map: &HashMap<String, OwnedVariant, S>) -> Option<Vec<u8>> {
     let value = map.get("LinuxSecurityLabel")?.try_clone().ok()?;
-    Vec::<u8>::try_from(value).ok()
+    let mut bytes = Vec::<u8>::try_from(value).ok()?;
+    if bytes.last() == Some(&0) {
+        bytes.pop();
+    }
+    (!bytes.is_empty() && !bytes.contains(&0)).then_some(bytes)
 }
 
 /// A caller as the bus named it: the credentials, the pidfd the bus pinned (if any) and the connection's

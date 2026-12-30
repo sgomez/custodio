@@ -119,7 +119,6 @@ fn app(id: &str) -> Result<AppIdOutcome, Box<dyn Error>> {
 struct Rig {
     f: Fixture,
     who: Who,
-    comm: Comm,
     sink: Arc<Sink>,
 }
 
@@ -144,7 +143,7 @@ impl Rig {
         if op != Op::Import {
             put_rsa(&f, "k")?;
         }
-        Ok(Self { f, who, comm, sink })
+        Ok(Self { f, who, sink })
     }
 
     fn recorded(&self) -> Vec<HashMap<String, String>> {
@@ -206,8 +205,8 @@ fn assert_clean(d: &HashMap<String, String>) {
                 '<' | '>' | '&' | '"' | '\u{1b}' | '\u{2028}' | '\u{2029}'
             ) || c.is_control()
                 || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-            // The message quotes its title with `"` in the fixed sentence of a batch only.
-            assert!(!bad || (k == "polkit.message" && c == '"'), "{k}: {v:?}");
+            // Only a batch message quotes a title with `"`; none of these operations is a batch.
+            assert!(!bad, "{k}: {v:?}");
         }
     }
 }
@@ -289,7 +288,6 @@ fn names_that_cannot_be_used_are_unknown() -> TestResult {
             assert_eq!(got, expected(&Program::Unknown, Op::Sign), "{case:?}");
             assert_clean(&got);
         }
-        let _ = long;
         Ok(())
     })
 }
@@ -358,7 +356,6 @@ fn the_bus_label_reaches_the_identifier() -> TestResult {
             let got = rig.recorded().last().cloned().ok_or("none")?;
             assert_eq!(got, expected(&native(NAME), Op::Sign), "{label:?}");
         }
-        rig.comm.set(None);
         Ok(())
     })
 }

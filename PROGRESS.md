@@ -56,3 +56,11 @@ with an empty context.
   Real-`comm` tests use a re-executed copy of the test binary that writes `/proc/self/comm` (other processes' `comm` is not writable).
 - `just quick`, `just api-contract` pass. `just mutants-diff F232`: 78 mutants, 57 caught, 21 unviable, none survived, 5 min.
 - Next session should: run the verify.
+
+### 2026-12-30 — F232 — attempt 2
+- Done: fixed NEXT_FINDINGS: `credentials::label_from` strips exactly one trailing NUL (the D-Bus wire form: "non-zero bytes
+  … followed by a single zero byte"; dbus-daemon `bus/driver.c` sends `strlen+1`), `None` if empty or a NUL remains. Unit test uses
+  the wire form plus `\0`, empty, `x\0y\0`, `x\0\0`, no-NUL cases. The fake credentials return the parsed label, so the NUL lives only in
+  the unit test. Dropped the no-op lines and the unused `comm` field; `assert_clean` now bars `"` everywhere (no batch here).
+- `just quick`, `just api-contract` pass; `just mutants-diff F232`: 82 mutants, 61 caught, 21 unviable, none survived, 9 min.
+- Next session should: run the verify.

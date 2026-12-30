@@ -80,7 +80,6 @@ fn a_native_process_names_its_process_name() -> TestResult {
         let rig = Rig {
             f,
             who,
-            comm: Comm::new(None),
             sink: Arc::new(Sink::default()),
         };
         for name in ["my-prog", "prögram-é"] {
@@ -113,7 +112,6 @@ fn hostile_names_of_a_real_process_are_unknown() -> TestResult {
         let rig = Rig {
             f,
             who,
-            comm: Comm::new(None),
             sink: Arc::new(Sink::default()),
         };
         let hostile: [&[u8]; 8] = [

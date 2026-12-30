@@ -250,11 +250,25 @@ fn errors_display() {
 #[test]
 fn the_security_label_is_the_byte_array_or_nothing() {
     let label = |v: OwnedVariant| HashMap::from([("LinuxSecurityLabel".to_owned(), v)]);
-    let bytes = OwnedVariant::try_from(zbus::Variant::from(b"snap.a.b (enforce)".to_vec()));
+    let wire = |b: &[u8]| {
+        OwnedVariant::try_from(zbus::Variant::from(b.to_vec()))
+            .ok()
+            .map(label)
+            .and_then(|m| label_from(&m))
+    };
+    // The bus sends the label followed by one NUL.
     assert_eq!(
-        bytes.ok().map(label).and_then(|m| label_from(&m)),
+        wire(b"snap.a.b (enforce)\0"),
         Some(b"snap.a.b (enforce)".to_vec())
     );
+    assert_eq!(
+        wire(b"snap.a.b (enforce)"),
+        Some(b"snap.a.b (enforce)".to_vec())
+    );
+    assert_eq!(wire(b"\0"), None);
+    assert_eq!(wire(b""), None);
+    assert_eq!(wire(b"x\0y\0"), None);
+    assert_eq!(wire(b"x\0\0"), None);
     assert_eq!(label_from(&HashMap::new()), None);
     assert_eq!(label_from(&label(num(7))), None);
 }
