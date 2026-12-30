@@ -130,3 +130,8 @@ flatpak-key-none-refused
 flatpak-refresh
 flatpak-disable-restores
 flatpak-absent-untouched
+# F233: what the real pkttyagent shows for a signature, a delete and an import, and a hostile program name (e2e/dialog-run.sh); never skipped.
+dialog-sign-names
+dialog-delete-names
+dialog-import-names
+dialog-hostile-name

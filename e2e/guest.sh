@@ -322,6 +322,8 @@ if [ -z "$vm" ] && phase_runs doctor; then WORK=$work bash /e2e/doctor-run.sh ||
 phase_done doctor
 if [ -z "$vm" ] && phase_runs flatpak; then WORK=$work bash /e2e/flatpak-run.sh || fail "flatpak-run.sh failed"; fi # F221
 phase_done flatpak
+if [ -z "$vm" ] && phase_runs dialog; then WORK=$work bash /e2e/dialog-run.sh || fail "dialog-run.sh failed"; fi # F233
+phase_done dialog
 
 # F214 (containers only): the unit settings, the service limit and flag.
 if [ -z "$vm" ] && phase_runs memory; then WORK=$work bash /e2e/memory-run.sh || fail "memory-run.sh failed"; fi
