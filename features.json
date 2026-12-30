@@ -58,7 +58,7 @@
         "F232"
       ],
       "verify": "just quick && scripts/test-e2e-dialog.sh && ! grep -qs '^dialog-' e2e/targets/debian13/skip.list e2e/targets/ubuntu2604/skip.list e2e/targets/fedora44/skip.list e2e/targets/alma10/skip.list e2e/targets/arch/skip.list && just e2e-cases debian13 'dialog-*' && just e2e-cases ubuntu2604 'dialog-*' && just e2e-cases fedora44 'dialog-*' && just e2e-cases alma10 'dialog-*' && just e2e-cases arch 'dialog-*'",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F234",
