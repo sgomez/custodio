@@ -510,13 +510,14 @@ fn a_change_policy_entry_names_the_old_and_the_new_policy() -> Result<(), Box<dy
     use crate::audit::PolicyOutcome;
     use crate::store::Policy;
     let caller = Caller { uid: 1000, pid: 7 };
-    for (outcome, name, priority) in [
-        (PolicyOutcome::Changed, "changed", "6"),
-        (PolicyOutcome::Denied, "denied", "5"),
+    for (outcome, name, priority, phrase) in [
+        (PolicyOutcome::Changed, "changed", "6", "key policy changed"),
+        (PolicyOutcome::Denied, "denied", "5", "change denied"),
         (
             PolicyOutcome::AuthorizationUnavailable,
             "authorization_unavailable",
             "4",
+            "authorization unavailable, nothing changed",
         ),
     ] {
         let e = OperationEntry::change_policy(
@@ -535,6 +536,7 @@ fn a_change_policy_entry_names_the_old_and_the_new_policy() -> Result<(), Box<dy
         assert_eq!(get("CUSTODIO_POLICY_NEW"), Some("15s"));
         assert_eq!(get("CUSTODIO_TRANSPORT"), Some("bus"));
         assert_eq!(e.policies(), Some((Policy::Always, Policy::Fifteen)));
+        assert!(e.message().contains(phrase), "{}", e.message());
     }
     Ok(())
 }

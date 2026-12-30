@@ -103,10 +103,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         self.submit(entry(PolicyOutcome::Changed)).await?;
         self.store
             .set_policy(owner, id, new)
-            .map_err(|e| match e {
-                StoreError::NotFound => ServiceError::NoSuchKey,
-                _ => ServiceError::Internal,
-            })
             .map(|_| ())
+            .map_err(|_| ServiceError::Internal)
     }
 }
