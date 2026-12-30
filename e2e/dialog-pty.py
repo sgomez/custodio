@@ -22,6 +22,14 @@ def comm_of(pid):
         return b""
 
 
+def exec_done(pid, program):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read().split(b"\0")[0] == program.encode()
+    except OSError:
+        return False
+
+
 def main():
     out_dir, label, pw_file = sys.argv[1:4]
     cmd = sys.argv[5:]
@@ -53,13 +61,14 @@ def main():
         sys.exit("the agent did not register")
     os.kill(child, signal.SIGCONT)
     comm = b""
-    typed = False
+    mark = 0  # the output up to here was answered: a prompt after it asks for the password again (one prompt per dialog)
     rc = None
-    deadline = time.time() + 60
+    deadline = time.time() + int(os.environ.get("DIALOG_PTY_SECONDS", "60"))
     while rc is None and time.time() < deadline:
         r, _, _ = select.select([fd], [], [], 0.1)
         now = comm_of(child)
-        if now and now != before:
+        # the exec happened when the command line is the command (the comm of a Python client is the one of this script's own process)
+        if now and (now != before or exec_done(child, cmd[0])):
             comm = now
         done, status = os.waitpid(child, os.WNOHANG)
         if done:
@@ -70,14 +79,14 @@ def main():
             except OSError:
                 break
             out += chunk
-            if not typed and comm and re.search(rb"Password: $", bytes(out)):
+            if comm and re.search(rb"Password: $", bytes(out[mark:])):
                 # the agent clears ECHO after it prints the prompt: a password typed before that is echoed and lost
                 for _ in range(100):
                     if not termios.tcgetattr(fd)[3] & termios.ECHO:
                         break
                     time.sleep(0.02)
                 os.write(fd, password + b"\n")
-                typed = True
+                mark = len(out)
     if rc is None:
         os.kill(child, 9)
         rc = 124

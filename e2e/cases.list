@@ -135,3 +135,17 @@ dialog-sign-names
 dialog-delete-names
 dialog-import-names
 dialog-hostile-name
+# F239: the confirmation policy (`custodio confirm`, `import --confirm=15s`, the remembered approval) under the real polkitd and pkttyagent (e2e/confirm-run.sh); never skipped.
+confirm-set-15s-asks-once
+confirm-set-denied-stays-always
+confirm-always-asks-nothing
+confirm-list-shows-policy
+confirm-import-two-dialogs
+confirm-import-second-denied
+confirm-15s-one-dialog
+confirm-15s-journal-marks
+confirm-15s-other-process-asks
+confirm-15s-expires
+confirm-15s-restart-asks
+confirm-always-every-sign-asks
+confirm-15s-dialog-text

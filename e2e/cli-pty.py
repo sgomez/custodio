@@ -10,6 +10,7 @@ import pty
 import re
 import select
 import sys
+import termios
 import time
 
 
@@ -52,6 +53,12 @@ def main():
     for step in steps:
         kind, _, arg = step.partition("=")
         if kind == "send":
+            # a password prompt clears ECHO only after it is printed: text typed before that is echoed and lost (F239, seen on alma10)
+            if re.search(rb"[Pp]assword[^\r\n]*: $", bytes(out)):
+                for _ in range(100):
+                    if not termios.tcgetattr(fd)[3] & termios.ECHO:
+                        break
+                    time.sleep(0.02)
             os.write(fd, arg.encode().decode("unicode_escape").encode())
             continue
         pat = re.compile(arg.encode())
