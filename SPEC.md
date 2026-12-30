@@ -50,8 +50,11 @@ click through is weaker than one that asks less often but says what it approves.
 - **The program never decides an authorization.** It is shown as a hint. It changes neither the polkit action, nor the
   subject polkit is asked about, nor the result. A program that cannot be identified is shown as unknown, and the request
   proceeds exactly as if it had been identified.
-- **The service gets no new privilege.** It identifies the program with the access it already has. It never reads another
-  user's `/proc/<pid>/exe` (that would need `CAP_SYS_PTRACE` or similar), and its unit gains no capability for this.
+- **The service gets no new privilege.** It identifies the program with what any unprivileged process can read. It never
+  reads another user's `/proc/<pid>/exe` (that would need `CAP_SYS_PTRACE` or similar), and its unit gains no capability for
+  this. The unit is loosened in one setting only, `ProtectProc=default`, because `invisible` hides the `comm` of native
+  callers (`docs/findings/F233.md`). `ProcSubset=pid` and every other setting stay, and of another user's `/proc/<pid>` the
+  service reads only `comm`.
 - **A batch is a closed list.** One approval covers exactly the items of one `SignBatch` call: all known before the dialog,
   bounded in number, signed in order or not at all. Nothing of it is kept for the next call.
 - **A remembered approval is narrow.**
