@@ -9,17 +9,21 @@
     clippy::panic
 )]
 
-use std::sync::Arc;
+use std::future::Future;
+use std::os::fd::OwnedFd;
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
+use custodiod::audit::Caller;
 use custodiod::audit::MemorySink;
-use custodiod::credentials::BusCredentials;
+use custodiod::credentials::{CallerCredentials, CredentialsError, Pinned};
 use custodiod::remembered::{Clock, Remembered};
 use custodiod::store::Policy;
 use zbus::Connection;
 
-use crate::bus::{Answer, Fixture, TestResult, error_name, sign};
+use crate::bus::{Answer, Fixture, TestResult, call, error_name, sign};
 use crate::common::{CKM_ECDSA, EC_P12, PASSWORD, digest, import_with, uid};
 
 /// A clock the test moves, in milliseconds.
@@ -39,7 +43,75 @@ impl Clock for Manual {
     }
 }
 
+const RECERT: &[u8] = include_bytes!("fixtures/cert-p256-recert.der");
+
+/// The process the next caller is: the fake credentials hand out its pidfd, as the bus does for the real peer.
+#[derive(Clone)]
+struct Who(Arc<Mutex<u32>>);
+
+impl Who {
+    fn set(&self, pid: u32) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = pid;
+    }
+}
+
+fn pidfd_of(pid: u32) -> Option<OwnedFd> {
+    let pid = rustix::process::Pid::from_raw(i32::try_from(pid).ok()?)?;
+    rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()).ok()
+}
+
+impl CallerCredentials for Who {
+    async fn credentials(&self, sender: &str) -> Result<Caller, CredentialsError> {
+        self.pinned_with_label(sender).await.map(|p| p.caller)
+    }
+
+    async fn pinned_credentials(
+        &self,
+        sender: &str,
+    ) -> Result<(Caller, Option<OwnedFd>), CredentialsError> {
+        self.pinned_with_label(sender)
+            .await
+            .map(|p| (p.caller, p.pidfd))
+    }
+
+    fn pinned_with_label(
+        &self,
+        _: &str,
+    ) -> impl Future<Output = Result<Pinned, CredentialsError>> + Send {
+        let pid = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        std::future::ready(Ok(Pinned {
+            caller: Caller { uid: uid(), pid },
+            pidfd: pidfd_of(pid),
+            label: None,
+        }))
+    }
+}
+
+/// Another process of the same user, alive until the guard is dropped.
+struct Other(Child);
+
+impl Other {
+    fn start() -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self(
+            Command::new("sleep")
+                .arg("120")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()?,
+        ))
+    }
+}
+
+impl Drop for Other {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 struct Rig {
+    who: Who,
     f: Fixture,
     clock: Manual,
     remembered: Arc<Remembered>,
@@ -48,9 +120,11 @@ struct Rig {
 async fn start(policy: Policy) -> Result<Rig, Box<dyn std::error::Error>> {
     let clock = Manual(Arc::new(AtomicU64::new(1_000_000)));
     let remembered = Remembered::with_clock(Arc::new(clock.clone()));
+    let who = Who(Arc::new(Mutex::new(std::process::id())));
+    let creds = who.clone();
     let f = Fixture::start_remembering(
         Answer::Yes,
-        |c: &Connection| BusCredentials::new(c.clone()),
+        move |_: &Connection| creds,
         Arc::new(MemorySink::default()),
         None,
         (None, None),
@@ -62,6 +136,7 @@ async fn start(policy: Policy) -> Result<Rig, Box<dyn std::error::Error>> {
     f.store.set_policy(uid(), "k", policy)?;
     f.store.set_policy(uid(), "other", policy)?;
     Ok(Rig {
+        who,
         f,
         clock,
         remembered,
@@ -172,6 +247,190 @@ fn a_denied_dialog_remembers_nothing() -> TestResult {
         assert_eq!(rig.questions(), 2);
         assert!(rig.sign_on_new_connection("k").await.is_ok());
         assert_eq!(rig.questions(), 2);
+        Ok(())
+    })
+}
+
+/// An approval of `k` by this process, so the next `Sign` would not ask.
+async fn approved(rig: &Rig) -> TestResult {
+    assert!(rig.sign_on_new_connection("k").await.is_ok());
+    let asked = rig.questions();
+    assert!(rig.sign_on_new_connection("k").await.is_ok());
+    assert_eq!(rig.questions(), asked, "the approval is live");
+    Ok(())
+}
+
+/// The next `Sign` of `k` asks (exactly one more question) and signs.
+async fn asks_next(rig: &Rig) {
+    let before = rig.questions();
+    assert!(rig.sign_on_new_connection("k").await.is_ok());
+    assert_eq!(rig.questions(), before + 1);
+}
+
+/// The next `Sign` of `k` does not ask.
+async fn does_not_ask_next(rig: &Rig) {
+    let before = rig.questions();
+    assert!(rig.sign_on_new_connection("k").await.is_ok());
+    assert_eq!(rig.questions(), before);
+}
+
+#[test]
+fn another_process_of_the_same_user_asks_for_itself() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        let other = Other::start()?;
+        rig.who.set(other.0.id());
+        asks_next(&rig).await;
+        does_not_ask_next(&rig).await;
+        rig.who.set(std::process::id());
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn delete_replace_and_import_ask_and_leave_the_approval_alone() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        let before = rig.questions();
+        call(
+            &rig.f.client,
+            "ReplaceCertificate",
+            &("other", RECERT.to_vec()),
+        )
+        .await?;
+        call(&rig.f.client, "DeleteKey", &("other",)).await?;
+        call(
+            &rig.f.client,
+            "ImportP12",
+            &("third", EC_P12.to_vec(), PASSWORD),
+        )
+        .await?;
+        assert_eq!(rig.questions(), before + 3);
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_successful_delete_ends_the_approval() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        call(&rig.f.client, "DeleteKey", &("k",)).await?;
+        import_with(&rig.f, "k", EC_P12, PASSWORD).await?;
+        rig.f.store.set_policy(uid(), "k", Policy::Fifteen)?;
+        asks_next(&rig).await;
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_denied_delete_or_replace_leaves_the_approval_usable() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        rig.f.set_answer(Answer::No);
+        assert!(call(&rig.f.client, "DeleteKey", &("k",)).await.is_err());
+        assert!(
+            call(&rig.f.client, "ReplaceCertificate", &("k", RECERT.to_vec()))
+                .await
+                .is_err()
+        );
+        rig.f.set_answer(Answer::Yes);
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_failed_replace_leaves_the_approval_usable() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        // Not a certificate: refused after the approval, so nothing was replaced.
+        assert!(
+            call(
+                &rig.f.client,
+                "ReplaceCertificate",
+                &("k", vec![1_u8, 2, 3])
+            )
+            .await
+            .is_err()
+        );
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_successful_replace_ends_the_approval() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        call(&rig.f.client, "ReplaceCertificate", &("k", RECERT.to_vec())).await?;
+        asks_next(&rig).await;
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_policy_change_ends_the_approval_and_a_same_policy_one_does_not() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        call(&rig.f.client, "SetKeyPolicy", &("k", "15s")).await?;
+        does_not_ask_next(&rig).await;
+        call(&rig.f.client, "SetKeyPolicy", &("k", "always")).await?;
+        // `always` now: every Sign asks, and the table holds nothing for the key.
+        asks_next(&rig).await;
+        asks_next(&rig).await;
+        assert_eq!(rig.remembered.held(), 0);
+        call(&rig.f.client, "SetKeyPolicy", &("k", "15s")).await?;
+        asks_next(&rig).await;
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_denied_dialog_leaves_a_live_approval_usable() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        approved(&rig).await?;
+        // Another process is denied; this one keeps its approval.
+        let other = Other::start()?;
+        rig.who.set(other.0.id());
+        rig.f.set_answer(Answer::No);
+        assert!(rig.sign_on_new_connection("k").await.is_err());
+        rig.who.set(std::process::id());
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+#[test]
+fn the_exit_of_the_process_ends_its_approval() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        let mut other = Other::start()?;
+        rig.who.set(other.0.id());
+        assert!(rig.sign_on_new_connection("k").await.is_ok());
+        assert_eq!(rig.remembered.held(), 1);
+        other.0.kill()?;
+        other.0.wait()?;
+        let start = Instant::now();
+        while rig.remembered.held() != 0 {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "entry never went"
+            );
+            std::thread::yield_now();
+        }
         Ok(())
     })
 }
