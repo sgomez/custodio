@@ -89,7 +89,7 @@
         "F234"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^policy_methods::/)' && just api-contract && scripts/test-docs-api.sh && scripts/test-e2e-catalog.sh && just bus-policy && just mutants-diff F236",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F237",
