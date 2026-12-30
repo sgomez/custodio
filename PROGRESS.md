@@ -174,3 +174,8 @@ with an empty context.
 - Two more flakes seen once each and not reproduced (journalkind `PolkitDenied` after the injection; tpmclear agent log empty for 30 s): host load, not F239 code.
 - Passed on 17b8cb3: `just e2e` (all six runs, 228 s wall), `just quick`, `scripts/test-e2e-confirm.sh`.
 - Next session should: nothing to build; the loop runs the verify.
+
+### 2026-12-30 — F240 — attempt 1
+- Done: `SignBatch` (`dbus/sign_batch.rs`, `entry.rs`, `request.rs`), new polkit action, `docs/api.md` entry, files on the `mutants` line; 17 `sign_batch::` tests (sweeps per mechanism, rejections with literal 9, order, denial/unavailable, injected failures and park via a credentials double, `15s`, `ListKeys` during a batch, snap socket, non-ASCII title).
+- Passed on this tree: `just quick`, `sign_batch::` nextest, `just api-contract`, `scripts/test-docs-api.sh`, `just bus-policy`, `just fixture-seams`, `just mutants-diff F240` (0 missed).
+- Next: the loop runs the verify.
