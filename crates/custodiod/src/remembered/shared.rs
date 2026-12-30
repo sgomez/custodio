@@ -168,6 +168,13 @@ impl Remembered {
         self.lock().table.held()
     }
 
+    /// How many processes have a pidfd watch running (a test accessor).
+    #[cfg(feature = "test-seam")]
+    #[must_use]
+    pub fn watching(&self) -> usize {
+        self.lock().watched.len()
+    }
+
     /// How many dialogs are open (a test accessor).
     #[cfg(feature = "test-seam")]
     #[must_use]
@@ -259,13 +266,13 @@ impl Remembered {
             Decision::AskOnly => Next::Ask(None),
             Decision::Wait(ticket) => {
                 let slot = slot.unwrap_or_default();
-                let guard = WaitGuard {
+                // After a wakeup the guard's drop finds the slot empty and the ticket gone: it does nothing.
+                let _guard = WaitGuard {
                     owner: self,
                     ticket,
                     slot: &slot,
                 };
                 let wake = Waiting(&slot).await;
-                guard.disarm();
                 match wake {
                     Wake::Sign => Next::Sign,
                     Wake::Ask(dialog) => Next::Ask(Some(dialog)),
@@ -375,12 +382,6 @@ struct WaitGuard<'a> {
     owner: &'a Remembered,
     ticket: Ticket,
     slot: &'a Slot,
-}
-
-impl WaitGuard<'_> {
-    fn disarm(self) {
-        std::mem::forget(self);
-    }
 }
 
 impl Drop for WaitGuard<'_> {
