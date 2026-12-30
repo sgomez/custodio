@@ -262,3 +262,8 @@ Format: a title and three short bullets, a couple of lines each:
 - Decision: `dialog::clean` refuses a value with two spaces in a row, or a leading or trailing space.
 - Why: F228 allows "U+0020 (single spaces)"; the conservative reading, and it keeps lines from being padded or blank.
 - Rejected: accepting any run of spaces (F228 does not measure it); trimming or collapsing (never rewrite).
+
+## 2026-12-30 — The unit uses ProtectProc=default, superseding F30 (F233)
+- Decision: `data/custodio.service` has `ProtectProc=default` (`ProcSubset=pid` and every other setting stay, no capability); the exposure ceiling is 0.8 (was 0.7), and the code reads only `/proc/<pid>/comm` of another user's process.
+- Why: under `invisible` the service cannot open another user's `comm`, so every native program showed as unknown (`docs/findings/F233.md`); SPEC Design 1 and acceptance 1 need the name. A person accepted the 0.8.
+- Rejected: `invisible` with native callers always unknown (F30's choice, made before `comm` was known to be hidden); a helper with `CAP_SYS_PTRACE` or root.

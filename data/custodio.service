@@ -27,11 +27,13 @@ DeviceAllow=/dev/tpmrm0 rw
 BindPaths=-/dev/tpmrm0
 SupplementaryGroups=tss
 # F170: `identity` maps uids 0-65535 to themselves, so the uid of a snap socket peer survives (`yes` shows every peer as 65534).
-# Exposure stays 0.7; `no` would be 0.8.
+# `no` would be one tenth higher.
 PrivateUsers=identity
 ProtectSystem=strict
 ProtectHome=yes
-ProtectProc=invisible
+# F233: `default`, not `invisible`: the service reads the `comm` of the calling process (SPEC Design 1), which `invisible` hides for
+# another user's process. ProcSubset=pid stays, and of another user's /proc/<pid> the code reads comm only. Exposure 0.8.
+ProtectProc=default
 ProcSubset=pid
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

@@ -247,9 +247,9 @@ fixture-seams:
     if scripts/check-fixture-seams.sh target/debug/custodio-cli 2> target/fixture-seams.err; then echo "fixture-seams: the check passed a build that has the seam" >&2; exit 1; fi
     for v in CUSTODIO_FIXTURE_ROOT CUSTODIO_FIXTURE_EUID CUSTODIO_FIXTURE_FAIL; do grep -q "$v" target/fixture-seams.err || { echo "fixture-seams: the check did not see $v in a build with the seam" >&2; exit 1; }; done
 
-# The exposure of the service is not above M5's 0.7 (tenths of the 0-10 score of `systemd-analyze security`: 7; lower is safer). F170 measured
-# `PrivateUsers=identity` at 0.7 and `no` at 0.8, so the uid route cannot be paid for by loosening something else.
-security-ceiling unit="data/custodio.service" ceiling="7":
+# The exposure of the service is not above 0.8 (tenths of the 0-10 score of `systemd-analyze security`: 8; lower is safer). M5's 0.7 became 0.8 when F233
+# loosened ProtectProc to `default` (docs/decisions.md); `PrivateUsers=no` on top of it is 1.0, so nothing else can be loosened.
+security-ceiling unit="data/custodio.service" ceiling="8":
     systemd-analyze security --offline=yes --no-pager --threshold={{ceiling}} {{unit}} | tail -n 1
 
 # The tmpfiles entry and the socket unit are exactly the Firefox ones (the only snap), and nothing makes a RuntimeDirectory=.
@@ -260,7 +260,7 @@ snap-sockets:
 socket-dir-override:
     scripts/check-test-socket-dir.sh
 
-# The unit keeps ProtectProc=invisible, ProcSubset=pid, PrivateUsers=identity, PrivateDevices=yes and the F109 TPM access and F214's LimitCORE=0 and MemorySwapMax=0 (each once, no raw TPM node, no TCTI override), so the
+# The unit keeps ProtectProc=default (F233), ProcSubset=pid, PrivateUsers=identity, PrivateDevices=yes and the F109 TPM access and F214's LimitCORE=0 and MemorySwapMax=0 (each once, no raw TPM node, no TCTI override), so the
 # pidfd cross-check is not paid for by loosening the unit.
 unit-hardening:
     scripts/check-unit-hardening.sh

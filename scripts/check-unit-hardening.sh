@@ -10,7 +10,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 unit=${1:-$ROOT/data/custodio.service}
 fail=0
 
-for want in ProtectProc=invisible ProcSubset=pid PrivateUsers=identity PrivateDevices=yes \
+for want in ProtectProc=default ProcSubset=pid PrivateUsers=identity PrivateDevices=yes \
     DeviceAllow=/dev/tpmrm0\ rw BindPaths=-/dev/tpmrm0 SupplementaryGroups=tss \
     LimitCORE=0 MemorySwapMax=0; do
     key=${want%%=*}
