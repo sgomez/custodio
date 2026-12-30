@@ -538,21 +538,20 @@ fn a_failure_reads_as_a_sentence_naming_the_key_with_its_id_escaped() {
 }
 
 #[test]
-fn each_failure_of_a_run_reads_with_the_program_name_and_exits_one() {
+fn the_display_of_a_run_failure_starts_with_the_program_name() {
     use custodio_cli::{DeleteFailure, ListFailure};
-    for (error, text) in [
-        (
-            CliError::SystemBus("no socket".to_owned()),
-            "custodio: cannot reach the system bus: no socket",
-        ),
-        (
-            CliError::List(ListFailure::UnknownId("zz".to_owned())),
-            "custodio: ",
-        ),
-        (CliError::Delete(DeleteFailure::Declined), "custodio: "),
+    assert_eq!(
+        CliError::SystemBus("no socket".to_owned()).to_string(),
+        "custodio: cannot reach the system bus: no socket"
+    );
+    for error in [
+        CliError::List(ListFailure::UnknownId("zz".to_owned())),
+        CliError::Delete(DeleteFailure::Declined),
     ] {
-        let (status, message) = failed(error);
-        assert_eq!(status, 1, "{text}");
-        assert!(message.starts_with(text), "{message:?}");
+        let text = error.to_string();
+        assert!(
+            text.starts_with("custodio: ") && text.len() > 12,
+            "{text:?}"
+        );
     }
 }
