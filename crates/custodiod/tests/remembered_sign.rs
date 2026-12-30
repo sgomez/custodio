@@ -356,7 +356,12 @@ fn delete_replace_and_import_ask_and_leave_the_approval_alone() -> TestResult {
         )
         .await?;
         assert_eq!(rig.questions(), before + 3);
-        does_not_ask_next(&rig).await;
+        // The approval made 2 signatures before; none of the three operations took a place in its count:
+        // 4 more sign without asking (the 3rd to the 6th), the 7th asks.
+        for _ in 0..4 {
+            does_not_ask_next(&rig).await;
+        }
+        asks_next(&rig).await;
         Ok(())
     })
 }
@@ -388,6 +393,43 @@ fn a_denied_delete_or_replace_leaves_the_approval_usable() -> TestResult {
                 .is_err()
         );
         rig.f.set_answer(Answer::Yes);
+        does_not_ask_next(&rig).await;
+        Ok(())
+    })
+}
+
+/// Records into a `MemorySink` but refuses the entry of a delete, so a `DeleteKey` fails after polkit approved.
+struct RefusesDelete(Arc<MemorySink>);
+
+impl custodiod::audit::AuditSink for RefusesDelete {
+    fn record(&self, e: &custodiod::audit::Entry) -> Result<(), custodiod::audit::AuditError> {
+        self.0.record(e)
+    }
+
+    fn record_operation(
+        &self,
+        e: &custodiod::audit::OperationEntry,
+    ) -> Result<(), custodiod::audit::AuditError> {
+        if e.fields()
+            .iter()
+            .any(|(n, v)| *n == "CUSTODIO_OPERATION" && v == "delete")
+        {
+            return Err(custodiod::audit::AuditError::Io(std::io::ErrorKind::Other));
+        }
+        self.0.record_operation(e)
+    }
+}
+
+#[test]
+fn a_failed_delete_leaves_the_approval_usable() -> TestResult {
+    zbus::block_on(async {
+        let seen = Arc::new(MemorySink::default());
+        let rig = start_with(Policy::Fifteen, Arc::new(RefusesDelete(seen.clone())), seen).await?;
+        approved(&rig).await?;
+        let before = rig.questions();
+        // Approved by polkit, then refused for want of a journal entry: the key is still there.
+        assert!(call(&rig.f.client, "DeleteKey", &("k",)).await.is_err());
+        assert_eq!(rig.questions(), before + 1);
         does_not_ask_next(&rig).await;
         Ok(())
     })
@@ -449,12 +491,10 @@ fn a_denied_dialog_leaves_a_live_approval_usable() -> TestResult {
     zbus::block_on(async {
         let rig = start(Policy::Fifteen).await?;
         approved(&rig).await?;
-        // Another process is denied; this one keeps its approval.
-        let other = Other::start()?;
-        rig.who.set(other.0.id());
+        // The same process is denied on another key; its approval of `k` stays usable.
         rig.f.set_answer(Answer::No);
-        assert!(rig.sign_on_new_connection("k").await.is_err());
-        rig.who.set(std::process::id());
+        assert!(rig.sign_on_new_connection("other").await.is_err());
+        rig.f.set_answer(Answer::Yes);
         does_not_ask_next(&rig).await;
         Ok(())
     })

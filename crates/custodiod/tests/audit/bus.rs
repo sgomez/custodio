@@ -257,6 +257,7 @@ impl Fixture {
     }
 
     /// As [`Fixture::start_all`], with the remembered approvals the test gives (its own clock).
+    // Used by `tests/remembered_sign.rs`, which includes this file; the other test files do not need it.
     #[allow(dead_code)]
     pub async fn start_remembering<C>(
         answer: Answer,

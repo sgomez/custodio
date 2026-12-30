@@ -133,3 +133,6 @@ with an empty context.
 
 ### 2026-12-30 — F237 — attempt 5 (findings fix)
 - Done: the two lifecycle tests no longer sleep 1.3 s; they wait on `Remembered::held_ticks()` (counter behind `test-seam`) to rise by one tick, then assert the watch stays. Passed on this commit: `just quick`, `just fixture-seams`, `just mutants-diff F237` (98 mutants, 63 caught, 35 unviable, 0 survivors).
+
+### 2026-12-30 — F237 — attempt 6 (findings fix)
+- Done: the three test gaps. The delete/replace/import test now signs 4 more times without asking and checks the 7th asks (none took a place in the count); the denial test denies the same process on another key and `k` stays usable; new `a_failed_delete_leaves_the_approval_usable` (sink refuses the delete entry after polkit approves). Comment on the `start_remembering` `allow`. Test-only change: no product code touched, so the mutants result of attempt 5 stands. 39 `remembered_sign::` tests and `just quick` pass.
