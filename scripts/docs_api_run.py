@@ -364,7 +364,7 @@ def derived_names(api_path, audit_path):
     doc_errs = set(error_items(api))
     if code_errs != doc_errs:
         bad.append(f"error names: the code has {sorted(code_errs - doc_errs)} more, the document {sorted(doc_errs - code_errs)} more")
-    code_out = names_in_fn("crates/custodiod/src/audit.rs", r"Outcome") | names_in_fn("crates/custodiod/src/audit/operation.rs", r"\w+Outcome")
+    code_out = names_in_fn("crates/custodiod/src/audit.rs", r"Outcome") | names_in_fn("crates/custodiod/src/audit/operation.rs", r"\w+Outcome") | names_in_fn("crates/custodiod/src/audit/operation_outcomes.rs", r"\w+Outcome")
     sec = section(audit, r"^## Outcomes")
     doc_out = set(re.findall(r"^\| `([a-z_]+)` \|", sec, re.M))
     if code_out != doc_out:

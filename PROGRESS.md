@@ -98,3 +98,7 @@ with an empty context.
 - Decisions: entry is submitted before the policy is stored (as delete); polkit unavailable journals `authorization_unavailable` (the delete/replace rule); an unknown caller gets `AuthorizationUnavailable` with no entry (no key looked up, so no old policy); the catalog bodies of other operations were shortened to pass the 5000-token gate (signing entries untouched).
 - `just quick`, `just api-contract`, `scripts/test-docs-api.sh`, `scripts/test-e2e-catalog.sh`, `just bus-policy` pass. `just mutants-diff F236`: 60 mutants, 48 caught, 12 unviable, none missed. Not done: a test for a key "being deleted" (needs a blocking sink; the lock races are tested instead).
 - Next session should: run the verify.
+
+### 2026-12-30 — F236 — attempt 2
+- Done: fixed NEXT_FINDINGS: `scripts/docs_api_run.py` read journal outcome names only from `audit.rs` and `audit/operation.rs`; they now also come from `audit/operation_outcomes.rs` (`PurgeOutcome`, `PolicyOutcome`), so `changed` and `purged` match `docs/audit.md`. `scripts/test-docs-api.sh`, `scripts/test-e2e-catalog.sh`, `just bus-policy` and `just quick` pass. No product code changed, so the attempt 1 mutants run (60 mutants, none missed) still holds.
+- Next session should: run the verify.
