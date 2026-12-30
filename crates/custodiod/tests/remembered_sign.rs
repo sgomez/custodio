@@ -447,6 +447,8 @@ fn the_exit_of_the_process_ends_its_approval() -> TestResult {
     })
 }
 
+// The fixture names the service connection `_service` because most tests never touch it; this one stops it.
+#[allow(clippy::used_underscore_binding)]
 #[test]
 fn a_service_restart_on_the_same_state_dir_forgets_the_approval() -> TestResult {
     zbus::block_on(async {
@@ -535,7 +537,7 @@ fn a_call_dropped_during_its_dialog_does_not_leave_the_dialog_open() -> TestResu
         let mut run = Box::pin(rig.remembered.run(
             &subject,
             &pidfd,
-            || std::future::pending::<Result<(), custodiod::polkit::AuthError>>(),
+            std::future::pending::<Result<(), custodiod::polkit::AuthError>>,
             || Ok(Vec::new()),
         ));
         std::future::poll_fn(|cx| {
