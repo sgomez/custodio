@@ -7,15 +7,15 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const C: Caller = Caller { uid: 10, pid: 20 };
 
-fn key() -> Result<KeyId, InvalidKeyId> {
+pub(super) fn key() -> Result<KeyId, InvalidKeyId> {
     KeyId::new("k9")
 }
 
-fn get(f: &[(&'static str, String)], name: &str) -> Option<String> {
+pub(super) fn get(f: &[(&'static str, String)], name: &str) -> Option<String> {
     f.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone())
 }
 
-fn literal<'a>(f: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
+pub(super) fn literal<'a>(f: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
     f.iter().map(|(n, v)| (*n, v.as_str())).collect()
 }
 
@@ -64,12 +64,13 @@ fn signing_fields_are_the_old_list_plus_the_operation() -> TestResult {
 }
 
 #[test]
-fn operation_names_are_the_six_documented_ones() {
+fn operation_names_are_the_seven_documented_ones() {
     let names: Vec<_> = Operation::all().iter().map(|o| o.name()).collect();
     assert_eq!(
         names,
         [
             "sign",
+            "sign_batch",
             "import",
             "delete",
             "replace_certificate",
@@ -82,11 +83,15 @@ fn operation_names_are_the_six_documented_ones() {
 #[test]
 fn ids_are_32_lower_hex_and_distinct() {
     let ids: BTreeSet<_> = Operation::all().iter().map(|o| o.message_id()).collect();
-    assert_eq!(ids.len(), 6);
+    assert_eq!(ids.len(), 7);
     for id in &ids {
         assert!(id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
     }
     assert_eq!(Operation::Sign.message_id(), MESSAGE_ID);
+    assert_eq!(
+        Operation::SignBatch.message_id(),
+        "b3a7d90c5e1f4286a0c9e47d12f85b36"
+    );
     assert_eq!(
         Operation::Import.message_id(),
         "4c7163ce45d0b9faf8e7c38d098bdb22"

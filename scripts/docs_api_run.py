@@ -6,7 +6,7 @@
                                                     runs every `console` example of the document in order
 
 An example is a fenced block whose info string is `console` followed by attributes:
-  op=NAME       the operation (ListKeys, KeyPolicy, ImportP12, ReplaceCertificate, SetKeyPolicy, Sign, DeleteKey) the block shows
+  op=NAME       the operation (ListKeys, KeyPolicy, ImportP12, ReplaceCertificate, SetKeyPolicy, Sign, SignBatch, DeleteKey) the block shows
   polkit=MODE   approve | deny | unreachable: the fake polkit's answer for the block
   action=A,B    the polkit actions the service must have asked for, in order (absent: none)
   fails=yes     the last command must fail (a bus error, not one of the service), and print what the document shows
@@ -21,13 +21,14 @@ import re
 import subprocess
 import sys
 
-OPS = ["ListKeys", "KeyPolicy", "ImportP12", "ReplaceCertificate", "SetKeyPolicy", "Sign", "DeleteKey"]
+OPS = ["ListKeys", "KeyPolicy", "ImportP12", "ReplaceCertificate", "SetKeyPolicy", "Sign", "SignBatch", "DeleteKey"]
 OP_ACTION = {
     "ImportP12": "com.rfirma.custodio.import-certificate",
     "DeleteKey": "com.rfirma.custodio.delete-certificate",
     "ReplaceCertificate": "com.rfirma.custodio.replace-certificate",
     "SetKeyPolicy": "com.rfirma.custodio.change-policy",
     "Sign": "com.rfirma.custodio.sign",
+    "SignBatch": "com.rfirma.custodio.sign-batch",
 }
 TRIGGERED = ["PolkitDenied", "NoSuchKey", "KeyIdTaken", "InvalidArgs", "CertificateMismatch",
              "WrongPasswordOrBadP12", "WrongPassword", "UnreadableP12", "AuthorizationUnavailable"]

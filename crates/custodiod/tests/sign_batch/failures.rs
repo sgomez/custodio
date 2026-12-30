@@ -1,11 +1,12 @@
-//! A denial, an unavailable polkit and a failing item sign nothing; the journal; the bus stays responsive.
+//! A denial, an unavailable polkit and a failing item sign nothing; the bus stays responsive. The entries are in
+//! `sign_batch_audit`.
 
 use std::sync::Arc;
 
 use super::{Rig, item, params, start, start_journal, wait_for};
 use crate::bus::{Answer, TestResult, call};
-use crate::common::{CKM_ECDSA, assert_entry};
-use custodiod::audit::{AuditMechanism, FailingSink, MemorySink, Outcome};
+use crate::common::CKM_ECDSA;
+use custodiod::audit::{FailingSink, MemorySink};
 use custodiod::creds::CredsError;
 
 const PREFIX: &str = "com.rfirma.Custodio1.Error.";
@@ -19,48 +20,28 @@ async fn ec_batch(rig: &Rig, n: usize) -> Result<Vec<Vec<u8>>, String> {
     rig.batch(id, p, &items(n), "").await
 }
 
-async fn nothing_is_signed(answer: Answer, error: &str, outcome: Outcome) -> TestResult {
+async fn nothing_is_signed(answer: Answer, error: &str) -> TestResult {
     let rig = start().await?;
     rig.f.set_answer(answer);
     assert_eq!(ec_batch(&rig, 3).await, Err(format!("{PREFIX}{error}")));
     assert_eq!(rig.questions(), 1);
     assert_eq!(rig.spy.attempts(), 0, "nothing was signed");
-    let entries = rig.sink.entries();
-    assert_eq!(entries.len(), 1);
-    assert_entry(
-        &entries[0],
-        "ec",
-        AuditMechanism::from(&custodiod::sign::Mechanism::Ecdsa),
-        outcome,
-    );
     Ok(())
 }
 
 #[test]
 fn a_denial_signs_nothing() -> TestResult {
-    zbus::block_on(nothing_is_signed(
-        Answer::No,
-        "PolkitDenied",
-        Outcome::Denied,
-    ))
+    zbus::block_on(nothing_is_signed(Answer::No, "PolkitDenied"))
 }
 
 #[test]
 fn a_challenge_signs_nothing() -> TestResult {
-    zbus::block_on(nothing_is_signed(
-        Answer::Challenge,
-        "PolkitDenied",
-        Outcome::Denied,
-    ))
+    zbus::block_on(nothing_is_signed(Answer::Challenge, "PolkitDenied"))
 }
 
 #[test]
 fn an_unavailable_polkit_signs_nothing() -> TestResult {
-    zbus::block_on(nothing_is_signed(
-        Answer::Fail,
-        "AuthorizationUnavailable",
-        Outcome::AuthorizationUnavailable,
-    ))
+    zbus::block_on(nothing_is_signed(Answer::Fail, "AuthorizationUnavailable"))
 }
 
 async fn failing_item(cause: CredsError, error: &str, at: usize) -> TestResult {
@@ -73,9 +54,6 @@ async fn failing_item(cause: CredsError, error: &str, at: usize) -> TestResult {
         "the items were attempted in order up to the failure"
     );
     assert_eq!(rig.questions(), 1);
-    let entries = rig.sink.entries();
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].outcome(), Outcome::SigningFailed);
     Ok(())
 }
 
@@ -95,23 +73,6 @@ failing_item_tests! {
     an_unavailable_key_at_the_first_item_returns_nothing: CredsError::Unavailable, "TemporarilyUnavailable", 0;
     an_unavailable_key_at_a_middle_item_returns_nothing: CredsError::Unavailable, "TemporarilyUnavailable", 1;
     an_unavailable_key_at_the_last_item_returns_nothing: CredsError::Unavailable, "TemporarilyUnavailable", 3;
-}
-
-#[test]
-fn a_successful_batch_leaves_one_entry_with_the_signing_fields() -> TestResult {
-    zbus::block_on(async {
-        let rig = start().await?;
-        ec_batch(&rig, 5).await?;
-        let entries = rig.sink.entries();
-        assert_eq!(entries.len(), 1);
-        assert_entry(
-            &entries[0],
-            "ec",
-            AuditMechanism::from(&custodiod::sign::Mechanism::Ecdsa),
-            Outcome::Signed,
-        );
-        Ok(())
-    })
 }
 
 #[test]

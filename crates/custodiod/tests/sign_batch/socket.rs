@@ -40,5 +40,6 @@ fn the_snap_socket_does_not_know_sign_batch() -> TestResult {
     assert_eq!(name(reply), wanted);
     assert!(rig.calls().is_empty());
     assert_eq!(rig.sink.entries().len(), 0);
+    assert_eq!(rig.sink.operation_entries().len(), 0);
     Ok(())
 }

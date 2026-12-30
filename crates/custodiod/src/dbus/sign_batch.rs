@@ -2,16 +2,14 @@
 //!
 //! Order: the arguments, the caller, the key among the caller's keys, then one question under its own action. After an
 //! approval the items are signed in order on a thread of their own, so the bus keeps answering; the first failure ends
-//! the call and no signature is returned. The remembered approval of a `15s` key is neither used nor created. Until the
-//! journal has its own batch operation the call leaves one entry with the signing fields of `Sign`.
+//! the call and no signature is returned. The remembered approval of a `15s` key is neither used nor created. The
+//! call is recorded: one entry of the `sign_batch` operation, with the signing fields of `Sign` and the count.
 
 use std::sync::Arc;
 
-use super::{
-    Custodio, audit_parts, parse_sign_batch_request, record_sign, sign_entry, sign_with_record,
-};
+use super::{Custodio, audit_parts, parse_sign_batch_request, sign_with_record};
 use crate::app_id::AppIdOutcome;
-use crate::audit::{Caller, Outcome};
+use crate::audit::{Caller, OperationEntry, Outcome, SignCause};
 use crate::credentials::CallerCredentials;
 use crate::error::ServiceError;
 use crate::offload::run_on_thread;
@@ -51,49 +49,52 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         let request = parse_sign_batch_request(id, params, &items, title)
             .map_err(|e| ServiceError::from(&e))?;
         let (key_id, audit_mechanism) = audit_parts(&request.sign.id, &request.sign.mechanism)?;
+        let asked = u32::try_from(items.len()).map_err(|_| ServiceError::Internal)?;
         let job = Job {
             mechanism: request.sign.mechanism,
             items,
             title: request.title,
         };
-        let Some((attempt, app_id)) = self.batch_attempt(sender, id, job).await else {
-            return Err(ServiceError::NoSuchKey);
-        };
+        let (attempt, app_id) = self.batch_attempt(sender, id, job).await?;
         let (outcome, caller, result, kind) = attempt;
-        // The entry is the one of a `Sign`: it never holds a signature.
-        let shown = result.as_ref().map(|_| Vec::new()).map_err(|e| *e);
-        let entry = sign_entry(
-            (outcome, caller, kind),
-            key_id,
-            audit_mechanism,
-            app_id,
-            &shown,
-        );
-        record_sign(&self.sink, entry, shown).await?;
+        // The entry never holds a signature or the title: its count is the number returned on success, else the
+        // number asked for.
+        let count = result.as_ref().map_or(asked, |signed| {
+            u32::try_from(signed.len()).unwrap_or(u32::MAX)
+        });
+        let mut entry =
+            OperationEntry::sign_batch(outcome, caller, key_id, Some(audit_mechanism), count)
+                .with_app_id(app_id);
+        if let Some(kind) = kind {
+            entry = entry.with_storage_kind(kind);
+        }
+        entry = match &result {
+            Err(ServiceError::KeyLost) => entry.with_sign_cause(SignCause::KeyLost),
+            Err(ServiceError::TemporarilyUnavailable) => {
+                entry.with_sign_cause(SignCause::TemporarilyUnavailable)
+            }
+            _ => entry,
+        };
+        self.submit(entry).await?;
         result
     }
 
-    /// Caller, key, polkit and signing. `None`: the caller has no such key; nothing is asked or recorded.
+    /// Caller, key, polkit and signing. An `Err`: the caller is not identified or has no such key; nothing is asked or
+    /// recorded.
     async fn batch_attempt(
         &self,
         sender: Option<&str>,
         id: &str,
         job: Job,
-    ) -> Option<(Attempt, AppIdOutcome)> {
+    ) -> Result<(Attempt, AppIdOutcome), ServiceError> {
         let Some((sender, caller, pidfd, label)) = self.known_caller(sender).await else {
-            let attempt = (
-                Outcome::AuthorizationUnavailable,
-                None,
-                Err(ServiceError::AuthorizationUnavailable),
-                None,
-            );
-            return Some((attempt, AppIdOutcome::Undetermined));
+            return Err(ServiceError::AuthorizationUnavailable);
         };
         if self.deletes.is_unusable(caller.uid, id) {
-            return None;
+            return Err(ServiceError::NoSuchKey);
         }
         let key = match self.store.get(caller.uid, id) {
-            Err(StoreError::NotFound) => return None,
+            Err(StoreError::NotFound) => return Err(ServiceError::NoSuchKey),
             other => other.map_err(|e| ServiceError::from(&e)),
         };
         if let Ok(record) = &key {
@@ -129,7 +130,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
                 kind,
             ),
         };
-        Some((attempt, who.app_id))
+        Ok((attempt, who.app_id))
     }
 
     /// Signs the items in order on a thread of their own; the first failure ends it.

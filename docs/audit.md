@@ -22,6 +22,7 @@ The text of `MESSAGE` is for people; parse the fields instead.
 | Operation | `MESSAGE_ID` |
 |---|---|
 | `sign` | `29c3d30e6c4242406c6db3f120d36401` |
+| `sign_batch` | `b3a7d90c5e1f4286a0c9e47d12f85b36` |
 | `import` | `4c7163ce45d0b9faf8e7c38d098bdb22` |
 | `delete` | `13d1a981ea8f64fc1a6f390bee7fd66c` |
 | `replace_certificate` | `336e0b53720a735afb179ebc7f779ed6` |
@@ -69,16 +70,17 @@ journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) MESSAGE_ID=a99e
 | `CUSTODIO_PID` | Process id of the calling process, decimal | omitted when the bus named no caller; omitted from `purge` entries |
 | `CUSTODIO_OWNER_UID` | User id that owned the purged key, decimal | `purge` entries only; absent for a key of the M0–M2 layout, which had no owner |
 | `CUSTODIO_KEY_ID` | Id of the key that was asked for | always |
-| `CUSTODIO_OPERATION` | What was asked: `sign`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge` (not asked: done at start-up) | always |
+| `CUSTODIO_OPERATION` | What was asked: `sign`, `sign_batch`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge` (not asked: done at start-up) | always |
 | `CUSTODIO_OUTCOME` | Result, one of the values of the operation below | always |
-| `CUSTODIO_MECHANISM` | Signature mechanism, one of the values below | signing entries only; omitted when it was not known |
+| `CUSTODIO_MECHANISM` | Signature mechanism, one of the values below | `sign` and `sign_batch` entries only; omitted when it was not known |
 | `CUSTODIO_APP_ID_STATE` | Which flatpak app-id case the entry records: `read`, `none` or `undetermined`; see "Flatpak app-id" | always |
 | `CUSTODIO_APP_ID` | The flatpak app-id of the caller, validated | omitted unless `CUSTODIO_APP_ID_STATE` is `read` |
-| `CUSTODIO_TRANSPORT` | How the request reached the service: `bus` (the system bus) or `socket` (a snap socket); see "Transport" | every request entry (sign, import, delete, replace_certificate, change_policy); omitted from `purge` entries, which are not requests |
+| `CUSTODIO_TRANSPORT` | How the request reached the service: `bus` (the system bus) or `socket` (a snap socket); see "Transport" | every request entry (sign, sign_batch, import, delete, replace_certificate, change_policy); omitted from `purge` entries, which are not requests |
 | `CUSTODIO_PEER_LABEL` | The security label of the peer of a socket request, e.g. `snap.firefox.firefox (enforce)`; only a label that passed the exact check of the socket, so it holds no control character | `socket` entries only; omitted from `bus` entries |
 | `CUSTODIO_REMEMBERED` | `yes` on a signature made without asking, under the remembered approval of a `15s` key (see "Remembered approval") | `sign` entries only, and only those made without asking; the approving signature and every asked one omit it |
-| `CUSTODIO_STORAGE_KIND` | How the key is protected in the store: `tpm`, `encrypted-tpm` or `encrypted-host`; see "Storage kind" | import entries that stored a key, and sign entries when the key's record was read (also when the request was denied or failed); omitted otherwise, never guessed |
-| `CUSTODIO_CAUSE` | Why the request failed, one of the causes under "Causes" | import entries with the outcome `storage_failure`, and sign entries with the outcome `signing_failed` whose key is lost or temporarily unusable; omitted otherwise |
+| `CUSTODIO_STORAGE_KIND` | How the key is protected in the store: `tpm`, `encrypted-tpm` or `encrypted-host`; see "Storage kind" | import entries that stored a key, and sign and sign_batch entries when the key's record was read (also when the request was denied or failed); omitted otherwise, never guessed |
+| `CUSTODIO_CAUSE` | Why the request failed, one of the causes under "Causes" | import entries with the outcome `storage_failure`, and sign and sign_batch entries with the outcome `signing_failed` whose key is lost or temporarily unusable; omitted otherwise |
+| `CUSTODIO_SIGNATURES` | The number of signatures of a `SignBatch`: the number asked for, which on `signed` is also the number returned; a denied or failed batch returned none | `sign_batch` entries only |
 | `CUSTODIO_POLICY_OLD` | The key's policy before the request: `always` or `15s` | `change_policy` entries only |
 | `CUSTODIO_POLICY_NEW` | The policy the request asked for: `always` or `15s`; stored only when the outcome is `changed` | `change_policy` entries only |
 | `CUSTODIO_KEY_TYPE` | Type of the imported key: `rsa_2048` or `ecdsa_p256` | import entries only; omitted when the file did not get far enough to have one (an unreadable file, a wrong password, a refusal before decoding) |
@@ -171,6 +173,22 @@ data or a signature.
 | `denied` | 5 | polkit denied the request |
 | `authorization_unavailable` | 4 | polkit could not decide, or the caller was unknown (including a bus reply without a `ProcessFD` that names the `ProcessID`); nothing was signed |
 | `signing_failed` | 3 | Authorized, but signing failed; `CUSTODIO_CAUSE` says why when the key is lost or temporarily unusable |
+
+### sign_batch
+
+One entry for every `SignBatch` that reached polkit. A call refused before polkit (a bad argument, a caller the bus
+could not name, no such key) leaves no `sign_batch` entry. The outcomes and priorities are those of `sign`, and the
+entry has the fields of a `sign` entry (key, mechanism, caller, app-id, storage kind, cause, transport) plus
+`CUSTODIO_SIGNATURES`. `signed` means every signature was made, and the count is the number returned; `denied`,
+`authorization_unavailable` and `signing_failed` mean none was returned, and the count is the number asked for. The
+title of the call is never written.
+
+| Outcome | Priority | Meaning |
+|---|---|---|
+| `signed` | 6 | Authorized and every signature was made |
+| `denied` | 5 | polkit denied the request; nothing was signed |
+| `authorization_unavailable` | 4 | polkit could not decide, or the caller was unknown; nothing was signed |
+| `signing_failed` | 3 | Authorized, but a signature failed; the batch returned none. `CUSTODIO_CAUSE` says why as for `sign` |
 
 ### import
 
@@ -308,7 +326,7 @@ The TPM causes correspond to the D-Bus error `TpmFailed` and the credential caus
 
 ### sign causes
 
-For a signature with the outcome `signing_failed`.
+For a signature, or a batch, with the outcome `signing_failed`.
 
 | Cause | Priority | Meaning |
 |---|---|---|
@@ -337,6 +355,15 @@ signing failed after approval: uid 1000 pid 4242 key my-key
 signature denied: uid 1000 pid 4242 key my-key
 authorization unavailable, no signature: uid 1000 pid 4242 key my-key
 authorization unavailable, no signature: uid unknown pid unknown key my-key
+```
+
+Batch (outcomes as for a signature):
+
+```text
+batch signed: uid 1000 pid 4242 key my-key
+batch signing failed after approval, no signature returned: uid 1000 pid 4242 key my-key
+batch denied: uid 1000 pid 4242 key my-key
+batch authorization unavailable, no signature: uid 1000 pid 4242 key my-key
 ```
 
 Import:

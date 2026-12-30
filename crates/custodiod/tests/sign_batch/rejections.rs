@@ -106,8 +106,8 @@ fn a_caller_that_cannot_be_identified_is_refused_before_polkit() -> TestResult {
             rig.batch("ec", ec, &ec_items(2), "").await,
             Err("com.rfirma.Custodio1.Error.AuthorizationUnavailable".to_owned())
         );
-        assert_eq!(rig.questions(), 0);
-        assert_eq!(rig.spy.attempts(), 0);
+        // No question, no signature and no entry of any kind: the call never reached polkit.
+        rig.nothing_happened();
         Ok(())
     })
 }

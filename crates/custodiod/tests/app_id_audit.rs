@@ -252,6 +252,13 @@ pub(crate) async fn drive(f: &Fixture, op: Operation, fail: Fail) -> Result<(), 
             let mechanism = if failing { CKM_ECDSA } else { CKM_RSA_PKCS };
             sign(c, "k", mechanism, &digest_info()).await.map(|_| ())
         }
+        Operation::SignBatch => {
+            let mechanism = if failing { CKM_ECDSA } else { CKM_RSA_PKCS };
+            let items = vec![digest_info()];
+            call(c, "SignBatch", &("k", mechanism, 0u32, 0u32, items, ""))
+                .await
+                .map(|_| ())
+        }
         Operation::Import => {
             let password = if failing { "wrong" } else { PASSWORD };
             call(c, "ImportP12", &("k", RSA_P12.to_vec(), password))
@@ -350,6 +357,11 @@ fn app_id_without_caller_is_undetermined() -> TestResult {
                 }
                 let _ = drive(&f, op, Fail::No).await;
                 let all = sink.fields();
+                // A batch from a caller the bus cannot name is refused before polkit and leaves no entry (F241).
+                if op == Operation::SignBatch && variant == 0 {
+                    assert!(all.is_empty(), "{all:?}");
+                    continue;
+                }
                 // Variant 1 has a caller but no pinned process: its entry still carries the caller.
                 assert_eq!(all.len(), 1, "{op:?} {variant}");
                 let entry = all.first().ok_or("entry")?;

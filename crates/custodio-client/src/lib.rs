@@ -17,6 +17,13 @@ pub const MAX_P12_LEN: usize = 1024 * 1024;
 /// Largest DER certificate `ReplaceCertificate` accepts. Real certificates are one to a few kilobytes.
 pub const MAX_CERT_LEN: usize = 16 * 1024;
 
+/// Method that signs a closed list with one approval: `(key id, mechanism, hash, salt length, items, title)`.
+pub const METHOD_SIGN_BATCH: &str = "SignBatch";
+/// Most items of one `SignBatch`. The service rejects more, and `docs/api.md` states the same number.
+pub const MAX_BATCH_ITEMS: usize = 8;
+/// Longest `SignBatch` title, in Unicode scalars; the empty title is none (`docs/api.md` has the allowed set).
+pub const MAX_BATCH_TITLE_LEN: usize = 64;
+
 /// Method that sets the policy of a key: `(key id, policy)`.
 pub const METHOD_SET_KEY_POLICY: &str = "SetKeyPolicy";
 /// Method that reads the policy of a key: `(key id)`, returns the policy.

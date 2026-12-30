@@ -31,8 +31,8 @@ use std::error::Error;
 use std::sync::Arc;
 
 use custodio_client::{
-    BUS_NAME, ERROR_NAMES, KNOWN_KINDS, MAX_CERT_LEN, MAX_P12_LEN, METHOD_KEY_POLICY,
-    METHOD_SET_KEY_POLICY, OBJECT_PATH, POLICIES,
+    BUS_NAME, ERROR_NAMES, KNOWN_KINDS, MAX_BATCH_ITEMS, MAX_BATCH_TITLE_LEN, MAX_CERT_LEN,
+    MAX_P12_LEN, OBJECT_PATH,
 };
 use custodiod::audit::MemorySink;
 use custodiod::error::ServiceError;
@@ -119,6 +119,8 @@ struct Doc {
     actions: Items,
     p12_size: Option<String>,
     cert_size: Option<String>,
+    batch_items: Option<String>,
+    title_length: Option<String>,
     without_bounds: Vec<String>,
 }
 
@@ -131,6 +133,8 @@ fn parse_doc(text: &str) -> Doc {
         actions: Items::new(),
         p12_size: None,
         cert_size: None,
+        batch_items: None,
+        title_length: None,
         without_bounds: Vec::new(),
     };
     let mut method = String::new();
@@ -173,6 +177,10 @@ fn parse_doc(text: &str) -> Doc {
             doc.p12_size = ticks.first().map(|s| (*s).to_owned());
         } else if line.starts_with("- certificate size:") {
             doc.cert_size = ticks.first().map(|s| (*s).to_owned());
+        } else if line.starts_with("- batch items:") {
+            doc.batch_items = ticks.first().map(|s| (*s).to_owned());
+        } else if line.starts_with("- title length:") {
+            doc.title_length = ticks.first().map(|s| (*s).to_owned());
         } else if line.starts_with("- property ") {
             if let [name, sig, access] = ticks[..] {
                 doc.methods
@@ -274,6 +282,15 @@ fn differences(text: &str, sources: &Sources) -> Vec<String> {
             "certificate size bound is {:?}, the code enforces {want}",
             doc.cert_size
         ));
+    }
+    for (what, found, want) in [
+        ("batch maximum", &doc.batch_items, MAX_BATCH_ITEMS),
+        ("title length bound", &doc.title_length, MAX_BATCH_TITLE_LEN),
+    ] {
+        let want = want.to_string();
+        if found.as_deref() != Some(want.as_str()) {
+            out.push(format!("{what} is {found:?}, the code enforces {want}"));
+        }
     }
     out
 }
@@ -478,42 +495,19 @@ fn edited_copies_of_the_document_fail() -> Result<(), Box<dyn Error>> {
     let wrong_cert = edited(&text, &format!("`{MAX_CERT_LEN}`"), "`1`");
     expect_fail(&wrong_cert, &sources, "certificate size bound", "");
 
+    // A wrong batch maximum and title bound, in the document.
+    let wrong_max = edited(&text, "- batch items: `8`", "- batch items: `9`");
+    expect_fail(&wrong_max, &sources, "batch maximum", "");
+    let wrong_title = edited(&text, "- title length: `64`", "- title length: `80`");
+    expect_fail(&wrong_title, &sources, "title length bound", "");
+
     // A method without a bounds entry.
     let no_bounds = edited(&text, "- bounds:", "- limits:");
     expect_fail(&no_bounds, &sources, "has no bounds entry", "");
     Ok(())
 }
 
+#[path = "api_contract/client.rs"]
+mod client;
 #[path = "api_contract/socket.rs"]
 mod socket;
-
-#[test]
-fn the_clients_policy_constants_match_the_live_service() -> Result<(), Box<dyn Error>> {
-    let live = sources()?.introspection;
-    for (method, args) in [
-        (METHOD_SET_KEY_POLICY, ["in id s", "in policy s"].as_slice()),
-        (METHOD_KEY_POLICY, ["in id s", "out #1 s"].as_slice()),
-    ] {
-        assert!(
-            live.contains(&format!("method {method}")),
-            "no method {method}"
-        );
-        for arg in args {
-            let (dir, rest) = arg.split_once(' ').ok_or("bad arg")?;
-            let (name, sig) = rest.split_once(' ').ok_or("bad arg")?;
-            let item = if dir == "out" {
-                format!("method {method} out {name} {sig}")
-            } else {
-                format!("method {method} in {name} {sig}")
-            };
-            assert!(live.contains(&item), "missing {item:?} in {live:?}");
-        }
-    }
-    // Every value the client lists is a policy the service takes, and it reads back as itself.
-    for value in POLICIES {
-        let policy = custodiod::store::Policy::from_wire(value).ok_or("value not accepted")?;
-        assert_eq!(policy.wire(), value);
-    }
-    assert_eq!(POLICIES.len(), 2);
-    Ok(())
-}

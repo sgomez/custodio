@@ -32,6 +32,12 @@ fn app_id_not_asked_for_refusals() -> TestResult {
                         Operation::Sign => {
                             sign(c, id, CKM_RSA_PKCS, &digest_info()).await.map(|_| ())
                         }
+                        Operation::SignBatch => {
+                            let items = vec![digest_info()];
+                            call(c, "SignBatch", &(id, CKM_RSA_PKCS, 0u32, 0u32, items, ""))
+                                .await
+                                .map(|_| ())
+                        }
                         Operation::Import => {
                             call(c, "ImportP12", &(id, RSA_P12.to_vec(), PASSWORD))
                                 .await

@@ -9,6 +9,8 @@
 
 /// Longest value, in Unicode scalars.
 pub const MAX_LEN: usize = 64;
+/// Longest batch title, in Unicode scalars: the value `custodio-client` and `docs/api.md` give.
+pub const MAX_TITLE_LEN: usize = custodio_client::MAX_BATCH_TITLE_LEN;
 /// Characters without a space after which the dialog text gets a break (gnome-shell clips longer runs, F229).
 pub const RUN_BREAK: usize = 20;
 /// The break: ZERO WIDTH SPACE.
@@ -24,9 +26,9 @@ fn allowed_char(c: char) -> bool {
 }
 
 /// Whether `s` is a non-empty value within the allowed set and the bound.
-fn passes(s: &str) -> bool {
+fn passes(s: &str, max: usize) -> bool {
     !s.is_empty()
-        && s.chars().count() <= MAX_LEN
+        && s.chars().count() <= max
         && s.chars().all(allowed_char)
         && !s.starts_with(' ')
         && !s.ends_with(' ')
@@ -113,13 +115,13 @@ pub enum TitleOutcome {
 /// Cleans a program name; `None` means unusable (shown as unknown).
 #[must_use]
 pub fn program_name(raw: &str) -> Option<ProgramName> {
-    passes(raw).then(|| ProgramName(Cleaned(raw.to_owned())))
+    passes(raw, MAX_LEN).then(|| ProgramName(Cleaned(raw.to_owned())))
 }
 
 /// Cleans a key id; `None` means unusable (shown as unknown).
 #[must_use]
 pub fn key_id(raw: &str) -> Option<KeyId> {
-    passes(raw).then(|| KeyId(Cleaned(raw.to_owned())))
+    passes(raw, MAX_LEN).then(|| KeyId(Cleaned(raw.to_owned())))
 }
 
 /// Cleans a batch title.
@@ -127,7 +129,7 @@ pub fn key_id(raw: &str) -> Option<KeyId> {
 pub fn title(raw: &str) -> TitleOutcome {
     if raw.is_empty() {
         TitleOutcome::None
-    } else if passes(raw) {
+    } else if passes(raw, MAX_TITLE_LEN) {
         TitleOutcome::Valid(Title(Cleaned(raw.to_owned())))
     } else {
         TitleOutcome::Refused

@@ -47,8 +47,8 @@ const CERT_SUFFIX: &str = "-cert";
 const MAX_ID_LEN: usize = 64 - CERT_SUFFIX.len();
 /// Largest data to sign: a `DigestInfo` or digest is far smaller.
 const MAX_SIGN_DATA_LEN: usize = 1024;
-/// Most items of one `SignBatch` (`docs/findings/F228.md`, "Maximum: 8").
-pub const MAX_BATCH_ITEMS: usize = 8;
+/// Most items of one `SignBatch` (`docs/findings/F228.md`, "Maximum: 8"); the clients read it from `custodio-client`.
+pub use custodio_client::MAX_BATCH_ITEMS;
 /// Largest message that can carry a legal `Sign` (header about 150 bytes, an id, three words, the data: under 1.5 KiB),
 /// with room for the sender and destination fields. The snap socket's message bound is this value.
 pub const MAX_SIGN_MESSAGE_LEN: usize = 4096;

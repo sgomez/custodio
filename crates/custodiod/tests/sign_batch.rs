@@ -230,7 +230,12 @@ impl Rig {
 
     pub fn nothing_happened(&self) {
         assert_eq!(self.questions(), 0, "polkit was asked");
-        assert_eq!(self.sink.entries().len(), 0, "an entry was recorded");
+        assert_eq!(self.sink.entries().len(), 0, "a sign entry was recorded");
+        assert_eq!(
+            self.sink.operation_entries().len(),
+            0,
+            "an entry was recorded"
+        );
         assert_eq!(self.spy.attempts(), 0, "a signature was attempted");
     }
 }

@@ -15,7 +15,8 @@ use custodiod::credentials::{BusCredentials, CallerCredentials, CredentialsError
 use custodiod::dialog::clean;
 use custodiod::dialog::message::{Details, Operation, Program, details};
 use custodiod::polkit::{
-    ACTION_ID, DELETE_ACTION_ID, IMPORT_ACTION_ID, POLICY_ACTION_ID, REPLACE_ACTION_ID,
+    ACTION_ID, BATCH_ACTION_ID, DELETE_ACTION_ID, IMPORT_ACTION_ID, POLICY_ACTION_ID,
+    REPLACE_ACTION_ID,
 };
 use zbus::Connection;
 
@@ -169,6 +170,11 @@ impl Rig {
 fn operation_of(op: Op) -> Operation {
     match op {
         Op::Sign => Operation::Sign(clean::key_id("k")),
+        Op::SignBatch => Operation::SignBatch {
+            key: clean::key_id("k"),
+            count: 1,
+            title: None,
+        },
         Op::Delete => Operation::DeleteKey(clean::key_id("k")),
         Op::ReplaceCertificate => Operation::ReplaceCertificate(clean::key_id("k")),
         Op::ChangePolicy => Operation::ChangeTo15s(clean::key_id("k")),
@@ -193,6 +199,7 @@ fn native(name: &str) -> Program {
 fn action_of(op: Op) -> &'static str {
     match op {
         Op::Sign => ACTION_ID,
+        Op::SignBatch => BATCH_ACTION_ID,
         Op::Delete => DELETE_ACTION_ID,
         Op::ReplaceCertificate => REPLACE_ACTION_ID,
         Op::ChangePolicy => POLICY_ACTION_ID,

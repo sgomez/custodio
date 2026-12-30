@@ -310,12 +310,46 @@ for a missing id, another user's id and a key being deleted); (4) one polkit que
 be asked, `AuthorizationUnavailable`; nothing is signed in either case. After approval the items are signed in order. The
 first item that fails ends the call with the error `Sign` reports for it (`KeyLost`, `TemporarilyUnavailable`, `Internal`)
 and no signature is returned. If the journal cannot record the call, `AuditUnavailable` and no signature. A batch
-leaves one journal entry with the fields of a `Sign` entry (outcome `signed` only if every item was signed).
+leaves one journal entry of its own (see Journal below).
 
-The reply is the signatures in the order of `items`. A batch takes as long as its signatures; give the call a timeout that
-covers the wait for the person's approval plus the signing (the PKCS#11 module and the CLI use their `Sign` timeout).
-If the client stops waiting after the approval, the signing still finishes and is journalled; its signatures are
-dropped.
+The reply is the signatures in the order of `items`.
+
+**Maximum.** A batch has at most 8 items. The limit is what a person can check in one dialog, and it keeps the call
+short: `docs/findings/F228.md` measured the service's signing path on a virtual TPM at a median of 11.5 ms (RSA 2048) and
+8.1 ms (P-256) per signature on swtpm, and 50 / 42 ms per signature (0.51 s and 0.42 s for 10) on a virtual TPM seen
+through `/dev/tpmrm0` in a VM. No hardware TPM was available to measure. The hardware number is an inference, said as
+such: a person's laptop took 494 ms for the `CreatePrimary` the path repeats on every signature, so a batch of 8 should
+take about 4 s there (**inferred**, not measured) and one of 50 at least 25 s. Send more than 8 and the whole call is
+`InvalidArgs`.
+
+**Title.** The title is for the dialog only; it is never written to the journal and nothing is checked about what it
+claims. Send none (the empty string) or prepare one to fit: at most 64 characters (Unicode scalars) of ASCII letters and
+digits, single spaces (none leading, trailing or next to another), `. , _ - ( ) [ ] : ; + @ # ' / ! ?` and precomposed
+Latin letters with diacritics (`á ñ ü ç`, U+00C0 to U+024F except U+00D7 and U+00F7). Anything else fails the whole call as
+`InvalidArgs`, before polkit is asked. A title that passes is shown as given (a run of 20 characters without a space
+gets an invisible break in the dialog only). The examples below ("Examples") run an accepted title and a refused one.
+
+**Timeout.** The call has to be made with a timeout longer than the default of 25 s of libdbus, sd-bus and GDBus. That
+timeout also runs while the person answers the dialog, then the signatures are made, so a call with the default can fail
+on the client with a timeout while the person is still reading, or while the batch is signing. Give it the time a person
+needs to answer plus a few seconds per signature (the PKCS#11 module and the CLI use their `Sign` timeout).
+
+**A client that stops waiting.** The service does not notice that a caller went away. A batch whose client stopped
+waiting (its timeout expired, the call was dropped or the connection closed) goes on, and the person's dialog stays up
+until it is answered: after an approval the service signs all the items, records one `sign_batch` entry and drops the
+reply, so the signatures are made and nobody receives them; if the dialog is denied it records `denied`. The tests that
+show it are `sign_batch_audit::a_client_that_stops_waiting_while_the_dialog_is_open_still_gets_its_batch_signed_and_recorded`
+(the client stops waiting while the dialog is open; after the answer, the batch has 3 signatures made and one entry
+`signed` with a count of 3) and `sign_batch_audit::a_client_that_stops_waiting_after_the_approval_still_gets_its_batch_signed_and_recorded`
+(the client stops waiting while the second of three signatures is being made: all 3 are made, one entry `signed` with a
+count of 3). A client that stopped waiting must therefore not assume nothing was signed: ask the person, or list the
+journal (`docs/audit.md`).
+
+**Journal.** Every `SignBatch` that reached polkit leaves exactly one entry of the operation `sign_batch` (its own
+`MESSAGE_ID`), with the caller, key, mechanism, transport and outcome of a `sign` entry and `CUSTODIO_SIGNATURES`, the
+number of signatures asked for. The outcome is `signed` only if every signature was made, and then the count is the number
+returned; a denied batch and one with a failed item are never `signed` and return none. A call refused before polkit (a bad
+argument, a caller the bus cannot identify, `NoSuchKey`) leaves no `sign_batch` entry. The title is not in it.
 
 - in `id`: `s`
 - in `mechanism`: `u`
@@ -329,6 +363,8 @@ dropped.
   `title` is empty (none) or up to 64 characters of letters and digits, single spaces, `. , _ - ( ) [ ] : ; + @ # ' / ! ?`
   and precomposed Latin letters with diacritics; a line break, a control character, markup or anything else is
   `InvalidArgs`.
+- batch items: `8`
+- title length: `64`
 
 ## Socket transport
 
@@ -434,7 +470,7 @@ so a client cannot name one. Consequences for a client:
 
 ## What is journalled
 
-Each of `sign`, `import`, `delete` and `replace_certificate` leaves an entry in the systemd journal, written by the
+Each of `sign`, `sign_batch`, `import`, `delete` and `replace_certificate` leaves an entry in the systemd journal, written by the
 service before it replies, so the person who runs the machine can see what was done with their keys. An entry names
 the user and process of the caller (`CUSTODIO_UID`, `CUSTODIO_PID`), the key id (`CUSTODIO_KEY_ID`), the operation,
 and the outcome, and never holds a key, a password or the data signed. It also records, in `CUSTODIO_APP_ID_STATE` and
@@ -703,6 +739,24 @@ An id the caller does not have is `NoSuchKey`, before polkit is asked:
 ```console op=Sign polkit=approve error=NoSuchKey
 $ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 Sign suuuay nobody 4161 0 0 32 $(openssl dgst -sha256 -binary message.bin | od -An -v -tu1)
 Call failed: no such key
+```
+
+`SignBatch` with a title that passes (`Contrato Peñíscola.pdf`: the allowed set of the method's section), one dialog for
+the two signatures; the reply is two signatures:
+
+```console op=SignBatch polkit=approve action=com.rfirma.custodio.sign-batch
+$ printf 'one' > one.bin; printf 'two' > two.bin
+$ d1=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1)
+$ d2=$(openssl dgst -sha256 -binary two.bin | od -An -v -tu1)
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SignBatch suuuaays demo 4161 0 0 2 32 $d1 32 $d2 'Contrato Peñíscola.pdf' | cut -d' ' -f1,2
+aay 2
+```
+
+A title with markup is refused, and the same call with no title (`''`) would have been accepted:
+
+```console op=SignBatch polkit=approve error=InvalidArgs
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SignBatch suuuaays demo 4161 0 0 1 32 $(openssl dgst -sha256 -binary message.bin | od -An -v -tu1) '<b>x</b>'
+Call failed: invalid arguments
 ```
 
 `DeleteKey`. A refused dialog leaves the key:

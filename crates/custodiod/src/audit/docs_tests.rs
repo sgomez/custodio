@@ -85,6 +85,17 @@ fn operation_entries() -> Result<Vec<OperationEntry>, InvalidKeyId> {
             OperationEntry::change_policy(o, Some(CALLER), key()?, old, new).with_app_id(app()),
         );
     }
+    for o in outcomes() {
+        let batch =
+            OperationEntry::sign_batch(o, Some(CALLER), key()?, Some(AuditMechanism::Ecdsa), 3);
+        all.push(batch.with_app_id(app()));
+    }
+    let failed = OperationEntry::sign_batch(Outcome::SigningFailed, Some(CALLER), key()?, None, 3);
+    all.push(
+        failed
+            .with_storage_kind(StorageKind::Tpm)
+            .with_sign_cause(SignCause::KeyLost),
+    );
     all.push(OperationEntry::purge(Some(1000), key()?));
     Ok(all)
 }
@@ -93,6 +104,10 @@ fn operation_entries() -> Result<Vec<OperationEntry>, InvalidKeyId> {
 fn outcome_pairs(op: Operation) -> Vec<(&'static str, u8)> {
     match op {
         Operation::Sign => outcomes()
+            .iter()
+            .map(|o| (o.name(), o.priority()))
+            .collect(),
+        Operation::SignBatch => outcomes()
             .iter()
             .map(|o| (o.name(), o.priority()))
             .collect(),

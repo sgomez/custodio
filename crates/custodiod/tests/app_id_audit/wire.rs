@@ -70,7 +70,7 @@ fn journal_sink_datagram_names_the_app_id() -> TestResult {
 /// The outcome name of the approved call of `op`.
 fn outcome_of(op: Operation) -> &'static str {
     match op {
-        Operation::Sign => "signed",
+        Operation::Sign | Operation::SignBatch => "signed",
         Operation::Import => "stored",
         Operation::Delete => "deleted",
         Operation::ReplaceCertificate => "replaced",

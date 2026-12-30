@@ -15,7 +15,7 @@
 //! | `SYSLOG_IDENTIFIER` | `custodiod` |
 //! | `CUSTODIO_UID`, `CUSTODIO_PID` | the caller, decimal; omitted when the bus gave none |
 //! | `CUSTODIO_KEY_ID` | the key id |
-//! | `CUSTODIO_OPERATION` | `sign`, `import`, `delete` or `replace_certificate` |
+//! | `CUSTODIO_OPERATION` | `sign`, `sign_batch`, `import`, `delete` or `replace_certificate` |
 //! | `CUSTODIO_OUTCOME` | `signed`, `signing_failed`, `denied` or `authorization_unavailable` |
 //! | `CUSTODIO_MECHANISM` | only when known: `rsa_pkcs`, `rsa_pkcs_pss_sha256`, `rsa_pkcs_pss_sha384`, `rsa_pkcs_pss_sha512`, `ecdsa` |
 //! | `CUSTODIO_KEY_TYPE` | import entries only, when known: `rsa_2048`, `ecdsa_p256` |
@@ -136,6 +136,7 @@ mod error;
 mod journal;
 mod memory;
 mod operation;
+mod outcome;
 mod policy;
 mod storage;
 mod transport;
@@ -155,10 +156,11 @@ pub use error::AuditError;
 pub use journal::{DEFAULT_JOURNAL_SOCKET, JournalSink, MAX_DATAGRAM};
 pub use memory::{FailingSink, MemorySink};
 pub use operation::{
-    AuditKeyType, CHANGE_POLICY_MESSAGE_ID, DELETE_MESSAGE_ID, DeleteOutcome, IMPORT_MESSAGE_ID,
-    ImportOutcome, Operation, OperationEntry, PURGE_MESSAGE_ID, PolicyOutcome, PurgeOutcome,
-    REPLACE_CERTIFICATE_MESSAGE_ID, ReplaceOutcome,
+    AuditKeyType, BATCH_COUNT_FIELD, CHANGE_POLICY_MESSAGE_ID, DELETE_MESSAGE_ID, DeleteOutcome,
+    IMPORT_MESSAGE_ID, ImportOutcome, Operation, OperationEntry, PURGE_MESSAGE_ID, PolicyOutcome,
+    PurgeOutcome, REPLACE_CERTIFICATE_MESSAGE_ID, ReplaceOutcome, SIGN_BATCH_MESSAGE_ID,
 };
+pub use outcome::Outcome;
 #[cfg(test)]
 pub(crate) use policy::fields as policy_entry_fields;
 pub use policy::{
@@ -225,52 +227,6 @@ pub trait AuditSink: Send + Sync {
         _fault: PolicyFault,
     ) -> Result<(), AuditError> {
         Ok(())
-    }
-}
-
-/// What happened to a signing request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    /// Approved and signed.
-    Signed,
-    /// Approved but signing failed.
-    SigningFailed,
-    /// Denied.
-    Denied,
-    /// Authorization was not possible.
-    AuthorizationUnavailable,
-}
-
-impl Outcome {
-    /// Syslog priority of the outcome.
-    #[must_use]
-    pub const fn priority(self) -> u8 {
-        match self {
-            Self::Signed => 6,
-            Self::Denied => 5,
-            Self::AuthorizationUnavailable => 4,
-            Self::SigningFailed => 3,
-        }
-    }
-
-    /// Value of `CUSTODIO_OUTCOME`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Signed => "signed",
-            Self::SigningFailed => "signing_failed",
-            Self::Denied => "denied",
-            Self::AuthorizationUnavailable => "authorization_unavailable",
-        }
-    }
-
-    const fn phrase(self) -> &'static str {
-        match self {
-            Self::Signed => "signature made",
-            Self::SigningFailed => "signing failed after approval",
-            Self::Denied => "signature denied",
-            Self::AuthorizationUnavailable => "authorization unavailable, no signature",
-        }
     }
 }
 
@@ -598,6 +554,8 @@ fn base_fields(
 mod app_id_tests;
 #[cfg(test)]
 mod docs_tests;
+#[cfg(test)]
+mod operation_batch_tests;
 #[cfg(test)]
 mod operation_tests;
 #[cfg(test)]
