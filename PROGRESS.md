@@ -42,5 +42,5 @@ with an empty context.
 ### 2026-12-30 — F231 — attempt 1
 - Done: `program::Identifier::identify` (snap label, Flatpak lookup, `comm`, unknown), `peer_label::snap_claim` (shares `structure` with `check`), `Limiter::run_within`, 18 `program::` tests, justfile `mutants` line. `just quick` green.
 - Decisions: a label starting `snap.` that is structurally valid enforce but has no app part, an empty app, an empty or bad name, or a space inside → Unknown (claim without a usable name); `snap.foo.` and `snap.foo` too. `AppIdOutcome::Undetermined` → Unknown (no `comm`); `None` → `comm`.
-- Not done: `just mutants-diff F231` (step 5 unticked).
-- Next session should: run it, kill survivors, tick step 5.
+- `just mutants-diff F231`: 21 mutants, 15 caught, 6 unviable, none survived.
+- Next session should: run the verify; F232 wires `identify` into the requests.
