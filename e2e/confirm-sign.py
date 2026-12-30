@@ -3,7 +3,7 @@
 (crates/custodio-pkcs11/src/backend.rs, `connect()` in `sign`), so the signatures of one process come over new connections. Usage:
 confirm-sign.py MODULE TOKEN-LABEL INPUT-FILE DIR NAME STEPS
 STEPS is a comma list: `s` signs (DIR/NAME.sigN, and the line "N PID" in DIR/NAME.ops once the signature is made), `w` waits until 15.5 s have passed on CLOCK_BOOTTIME since the
-first signature returned (a wait on the clock, not a fixed sleep), `r` waits for the file DIR/gate, asks for a restart of the service (creates DIR/restart.req) and waits for DIR/restart.done.
+first signature returned (a wait on the clock, not a fixed sleep), `g` waits for the file DIR/gate (so the steps after it do not run while other recordings are still being made), `r` asks for a restart of the service (creates DIR/restart.req) and waits for DIR/restart.done.
 Exit 0, or 1 with the error on stderr."""
 import ctypes as C
 import os
@@ -99,8 +99,9 @@ def main(argv):
         elif step == "w":
             while boottime() < first_done + WINDOW:
                 time.sleep(0.05)
+        elif step == "g":
+            wait_for(os.path.join(d, "gate"), 120)
         elif step == "r":
-            wait_for(os.path.join(d, "gate"))
             open(os.path.join(d, "restart.req"), "w").close()
             wait_for(os.path.join(d, "restart.done"))
         else:

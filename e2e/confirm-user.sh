@@ -47,8 +47,8 @@ list_to() { custodio list > "$D/list-$1.out" 2>&1 || { cat -v "$D/list-$1.out" >
 for k in cf-set cf-deny cf-flip cf-one cf-win cf-always; do import_key "$k"; done
 confirm_to setup-one cf-one 15s
 confirm_to setup-win cf-win 15s
-# the background client: sign, sign, wait the window, sign, sign, restart, sign
-sign win cf-win s,s,w,s,s,r,s &
+# the background client: sign, sign, wait for the gate (the other recordings are done), wait the window, sign, sign, restart, sign: the restart comes seconds after the sign that opened the window
+sign win cf-win s,s,g,w,s,s,r,s &
 winpid=$!
 
 # confirm-set-15s-asks-once, confirm-set-denied-stays-always

@@ -49,17 +49,20 @@ def main():
             return b""
         return chunk
 
+    def type_text(text):
+        # a password prompt clears ECHO only after it is printed: text typed before that is echoed and lost (F239, seen on alma10 and fedora44)
+        if re.search(rb"[Pp]assword[^\r\n]*: $", bytes(out)):
+            for _ in range(100):
+                if not termios.tcgetattr(fd)[3] & termios.ECHO:
+                    break
+                time.sleep(0.02)
+        os.write(fd, text)
+
     status = None
     for step in steps:
         kind, _, arg = step.partition("=")
         if kind == "send":
-            # a password prompt clears ECHO only after it is printed: text typed before that is echoed and lost (F239, seen on alma10)
-            if re.search(rb"[Pp]assword[^\r\n]*: $", bytes(out)):
-                for _ in range(100):
-                    if not termios.tcgetattr(fd)[3] & termios.ECHO:
-                        break
-                    time.sleep(0.02)
-            os.write(fd, arg.encode().decode("unicode_escape").encode())
+            type_text(arg.encode().decode("unicode_escape").encode())
             continue
         pat = re.compile(arg.encode())
         deadline = time.time() + 60
@@ -88,7 +91,7 @@ def main():
         if repeat and repeat[0].search(bytes(out[mark:])):
             log.write(f"expect\t{repeat[0].pattern.decode()}\t{count()}\n")
             log.flush()
-            os.write(fd, repeat[1])
+            type_text(repeat[1])
             mark = len(out)
     if status == 124:
         os.kill(pid, 9)

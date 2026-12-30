@@ -14,7 +14,7 @@ echo approve > "$E2E_DIR/mode"
 python3 -I /e2e/agent.py > "$E2E_DIR/agent.log" 2>&1 &
 agent=$!
 trap 'kill "$agent" 2>/dev/null || true' EXIT
-for _ in $(seq 50); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
+for _ in $(seq 300); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
 grep -q registered "$E2E_DIR/agent.log" || { cat "$E2E_DIR/agent.log" >&2; fail "the agent did not register"; }
 timeout 60 python3 -I /e2e/import.py "$p12" "$id" e2e-password > "$out/import.out" || { cat "$out/import.out" >&2; fail "the import of $id failed"; }
 timeout 60 pkcs11-tool --module "$MODULE" --token-label "$id" --read-object --type cert --label "$id" --output-file "$out/cert.der" > "$out/cert.log" 2>&1 \
