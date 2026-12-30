@@ -163,3 +163,7 @@ with an empty context.
 - Not run yet: `just api-contract`, `just fuzz-smoke`, `just package-gates`, `just coverage-gate`, `just e2e` (five targets, record each total next to its budget: debian13 800, ubuntu2604 530, fedora44 570, alma10 540, arch 480). The zbus bump changes the lock, so those run on it. Step 6 stays unticked.
 - Next session should: those five commands, one at a time, then step 6 and the contract's evidence; then the loop runs the verify.
 - Passed on commit 9d22397: `just api-contract`, `just fuzz-smoke` (after fixing the `socket_message` target for `Signing.remembered`, F237), `just package-gates`, `just coverage-gate` (after a test of the `CliError` display, worst CRAP 30.0). Not yet: `just e2e` (five targets) and the evidence runs of step 6.
+
+### 2026-12-30 — F239 — attempt 1 (checkpoint, part 2)
+- Passed on commit 618f8ab: `just e2e <target>` on all five, each wall time (budget): debian13 176 s (800), ubuntu2604 150 s (530), fedora44 194 s (570), alma10 185 s (540), arch 169 s (480). `scripts/test-e2e-confirm.sh`, `just quick` green. With the earlier entries (check, api-contract, fuzz-smoke, package-gates, coverage-gate, confirm-* on five targets, snap-* VM cases) step 6 is ticked.
+- Next session should: nothing to build; the loop runs the verify.
