@@ -54,7 +54,7 @@ entry repeats on every `Sign` with the same broken key, because the key is read 
 submitted the service logs that on standard error and goes on. Query it with:
 
 ```sh
-journalctl _SYSTEMD_UNIT=custodio.service MESSAGE_ID=a99eaaba746a475bbb41680f4a5b3ed2
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) MESSAGE_ID=a99eaaba746a475bbb41680f4a5b3ed2
 ```
 
 ## Fields
