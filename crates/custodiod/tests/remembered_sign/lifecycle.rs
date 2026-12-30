@@ -109,3 +109,30 @@ fn a_dialog_handed_to_a_dropped_waiter_goes_to_the_next_one() -> TestResult {
         Ok(())
     })
 }
+
+#[test]
+fn the_watch_stays_while_a_dialog_is_open() -> TestResult {
+    zbus::block_on(async {
+        let rig = start(Policy::Fifteen).await?;
+        let pidfd = pidfd_of(std::process::id()).unwrap();
+        let identity =
+            custodiod::remembered::identity_of(std::os::fd::AsFd::as_fd(&pidfd)).unwrap();
+        let subject = custodiod::remembered::Subject {
+            identity,
+            uid: uid(),
+            owner: uid(),
+            key: "k".to_owned(),
+        };
+        let deny = AtomicBool::new(false);
+        let mut a = call(&rig, &subject, &pidfd, &deny);
+        assert!(!poll_once(&mut a).await);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(1_300) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(rig.remembered.watching(), 1, "an open dialog is held");
+        drop(a);
+        wait_for("the watch to end", || rig.remembered.watching() == 0).await;
+        Ok(())
+    })
+}
