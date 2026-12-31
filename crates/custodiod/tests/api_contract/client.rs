@@ -68,3 +68,43 @@ fn the_clients_policy_constants_match_the_live_service() -> Result<(), Box<dyn E
     assert_eq!(POLICIES.len(), 2);
     Ok(())
 }
+
+/// The most seconds `docs/api.md` may allow a full batch to take in the VM (`vm-batch-time` reads the line): a fifth of the 25 s default timeout, so that most of it stays for a person.
+const MAX_BATCH_TIME_BOUND_SECONDS: u32 = 5;
+
+/// The problems of the `- batch time bound:` line of the document: a whole number of seconds from 1 to the most.
+pub fn batch_time_bound_problems(text: &str) -> Vec<String> {
+    let found = text
+        .lines()
+        .find_map(|l| l.strip_prefix("- batch time bound: `"))
+        .and_then(|rest| rest.split('`').next())
+        .and_then(|n| n.parse::<u32>().ok());
+    match found {
+        Some(1..=MAX_BATCH_TIME_BOUND_SECONDS) => Vec::new(),
+        other => vec![format!(
+            "batch time bound is {other:?}, expected 1 to {MAX_BATCH_TIME_BOUND_SECONDS} seconds"
+        )],
+    }
+}
+
+/// The bound is read from the document; a missing, a too long and an unreadable line are differences.
+#[test]
+fn the_batch_time_bound_line_is_checked() -> Result<(), Box<dyn Error>> {
+    let text = std::fs::read_to_string(super::manifest("../../docs/api.md")).unwrap_or_default();
+    let sources = sources()?;
+    let line = "- batch time bound: `5` seconds";
+    for (to, what) in [
+        ("", "missing"),
+        ("- batch time bound: `30` seconds", "long"),
+        ("- batch time bound: `fast` seconds", "unreadable"),
+    ] {
+        let edited = super::edited(&text, line, to);
+        assert!(
+            super::differences(&edited, &sources)
+                .iter()
+                .any(|d| d.contains("batch time bound")),
+            "a {what} batch time bound is not a difference"
+        );
+    }
+    Ok(())
+}

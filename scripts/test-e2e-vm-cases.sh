@@ -40,7 +40,7 @@ grep -v '^pcr-extended-signs$' "$LIST" > "$tmp/l1"; differs "$LIST" "$tmp/l1" li
 bash "$CHK" lint "$VSKIP" || bad "skip.list does not lint"
 
 # ---- scripts
-SCRIPTS="sign-run.sh sign.py noplain-run.sh pcr-cases.sh pcr-run.sh pcr.py fallback-cases.sh tpmclear-cases.sh tpmclear-run.sh tpmclear.py upgrade-kinds.sh upgradekinds.py vm/judge.sh vm/silent.sh vm/snap.sh vm/fingerprint.sh vm/memory.sh tpmkind-cases.sh"
+SCRIPTS="sign-run.sh sign.py noplain-run.sh pcr-cases.sh pcr-run.sh pcr.py fallback-cases.sh tpmclear-cases.sh tpmclear-run.sh tpmclear.py upgrade-kinds.sh upgradekinds.py vm/judge.sh vm/silent.sh vm/snap.sh vm/fingerprint.sh vm/memory.sh vm/batch.sh tpmkind-cases.sh"
 stage() { # stage DIR: copies the case scripts
     local s; mkdir -p "$1/vm"; for s in $SCRIPTS; do cp "$ROOT/e2e/$s" "$1/$s"; done
 }
@@ -160,6 +160,20 @@ acct lacking "$tmp/mem2" > /dev/null || bad "the memory group skipped in a lacki
 cp "$CHK" "$tmp/chk-mem.sh"; sed -i "s/case \$id in vm-memory-\*) \[ \"\${CHECK_TPM_MODE:-}\" != swtpm \]/case \$id in vm-memory-*) true/" "$tmp/chk-mem.sh"; differs "$CHK" "$tmp/chk-mem.sh" control-mem || true
 out_for "$tmp/mem3" -vm-memory-swap-max "skipped vm-memory-swap-max"
 CHK_UNDER=$tmp/chk-mem.sh acct swtpm "$tmp/mem3" > /dev/null 2>&1 || bad "control: the check without the memory rule still refuses a memory case skipped in a full VM run (the rule is not what refuses it)"
+
+# ---- vm-batch (F242): the case runs in full; skipped there is refused even when the skip list names it; in lacking it is skipped, listed in skip.list and accepted
+BATCH_IDS=$(ids "$LIST" | grep '^vm-batch-')
+[ -n "$BATCH_IDS" ] || bad "the list has no vm-batch-* cases"
+for id in $BATCH_IDS; do
+    grep -qx "$id" <(ids "$VSKIP") || bad "$id is not in skip.list, so a lacking run would refuse it"
+    out_for "$tmp/bt1" "-$id" "skipped $id"
+    expect_fail "batch-skipped-$id" "case '$id' must run in a full VM run and was skipped" swtpm "$tmp/bt1"
+done
+{ for id in $(ids "$LIST"); do case $id in vm-batch-*) echo "E2E-CASE skipped $id" ;; *) echo "E2E-CASE run $id" ;; esac; done; } > "$tmp/bt2"
+acct lacking "$tmp/bt2" > /dev/null || bad "the batch case skipped in a lacking run was refused"
+cp "$CHK" "$tmp/chk-bt.sh"; sed -i "s/case \$id in vm-batch-\*) \[ \"\${CHECK_TPM_MODE:-}\" != swtpm \]/case \$id in vm-batch-*) true/" "$tmp/chk-bt.sh"; differs "$CHK" "$tmp/chk-bt.sh" control-batch || true
+out_for "$tmp/bt3" -vm-batch-time "skipped vm-batch-time"
+CHK_UNDER=$tmp/chk-bt.sh acct swtpm "$tmp/bt3" > /dev/null 2>&1 || bad "control: the check without the batch rule still refuses the batch case skipped in a full VM run (the rule is not what refuses it)"
 
 # ---- tpmbound
 TB="fallback-tpmbound-import fallback-tpmbound-cli-list upgrade-kinds-tpmbound"

@@ -322,6 +322,8 @@ such: a person's laptop took 494 ms for the `CreatePrimary` the path repeats on 
 take about 4 s there (**inferred**, not measured) and one of 50 at least 25 s. Send more than 8 and the whole call is
 `InvalidArgs`.
 
+**Time.** The end-to-end case `vm-batch-time` signs a full batch of 8 with an RSA 2048 and a P-256 key on a virtual TPM in the Ubuntu 26.04 VM, answers the dialog with a test agent, and fails if the call, from the request to the reply, takes longer than the `batch time bound` below: 5 seconds, a fifth of the 25 s default timeout, so that most of it stays for a person (the measurement above is about 0.4 s for 8 signatures). The bound is never raised to fit a measured run.
+
 **Title.** The title is for the dialog only; it is never written to the journal and nothing is checked about what it
 claims. Send none (the empty string) or prepare one to fit: at most 64 characters (Unicode scalars) of ASCII letters and
 digits, single spaces (none leading, trailing or next to another), `. , _ - ( ) [ ] : ; + @ # ' / ! ?` and precomposed
@@ -365,6 +367,7 @@ argument, a caller the bus cannot identify, `NoSuchKey`) leaves no `sign_batch` 
   `InvalidArgs`.
 - batch items: `8`
 - title length: `64`
+- batch time bound: `5` seconds
 
 ## Socket transport
 

@@ -122,4 +122,11 @@ got=$(E2E_TARGET_DIR=$vmt E2E_SELECT_FILE=$tmp/memsel bash -c 'source "$1/e2e/se
 got=$(E2E_TARGET_DIR=$ROOT/e2e/targets/arch E2E_SELECT_FILE=$tmp/memsel bash -c 'source "$1/e2e/select.sh"; phase_runs vm-memory && printf run; phase_runs memory && printf run; true' _ "$ROOT")
 [ -z "$got" ] || bad "F214: a step runs in a target that does not list the group: '$got'"
 
+# F242: vm-batch-* is its own step (before the generic vm one), full VM mode; the container batch-* cases are the `batch` step
+got=$(E2E_TARGET_DIR=$vmt bash -c 'source "$1/e2e/select.sh"; case_group vm-batch-time; case_group batch-denied' _ "$ROOT" | tr '\n' ' ')
+[ "$got" = "vm-batch batch " ] || bad "F242: groups of the batch cases: '$got'"
+printf 'vm-batch-time\n' > "$tmp/btsel"
+got=$(E2E_TARGET_DIR=$vmt E2E_SELECT_FILE=$tmp/btsel bash -c 'source "$1/e2e/select.sh"; for p in vm-batch vm-memory batch; do phase_runs "$p" && printf "%s " "$p"; done; true' _ "$ROOT")
+[ "$got" = "vm-batch " ] || bad "F242: steps for a vm-batch selection: '$got'"
+
 exit "$fail"

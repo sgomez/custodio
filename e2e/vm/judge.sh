@@ -5,6 +5,7 @@
 #   VM_TPMRM        the resource-manager device (default /dev/tpmrm0)
 #   VM_UNIT         the installed unit; VM_UNIT_DIRS the directories whose custodio.service.d must not exist or must be empty (default /etc, /run, /usr/lib of systemd/system)
 #   VM_FACTS        the directory the run collected right after the package install (vm_collect_install): has2.out, has2.rc, apt-commandlines, recommends-installed, unit.sha256
+#   VM_API_DOC      docs/api.md as the guest has it (default /e2e-docs/api.md): the bound and the size of vm-batch-time
 #   VM_ENV          the environment of the running service (default /proc/MainPID/environ), VM_FDS an `ls -l` of its open files
 # shellcheck source=e2e/report.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../report.sh"
@@ -126,4 +127,31 @@ vm_live_cases() {
     else
         vm_note vm-tpm-via-device "the service has no main process"
     fi
+}
+
+# ---- vm-batch-time (F242): a full batch with a `tpm` key signs within the bound that docs/api.md records
+VM_API_DOC=${VM_API_DOC:-/e2e-docs/api.md}
+# vm_api_line LABEL: the number of the line `- LABEL: `N`` of the document (the first one); fails when there is none
+vm_api_line() { sed -n "s/^- $1: \`\([0-9][0-9]*\)\`.*/\1/p" "$VM_API_DOC" 2> /dev/null | head -n 1 | grep -E '^[0-9]+$'; }
+vm_batch_bound() { vm_api_line 'batch time bound'; }
+vm_batch_items() { vm_api_line 'batch items'; }
+
+# vm_judge_batch_time RECORD: RECORD has one line per key, `ID KIND SIGNATURES VERIFIED SECONDS` (the guest's: the kind `ListKeys` gave, the number of signatures the reply held, how many
+# of them `openssl` verified against the key, the time from the call to the reply). Both keys (bt-rsa, bt-ec) once, kind tpm, the documented number of signatures all verified, and
+# a time that is a number and not over the documented bound.
+vm_judge_batch_time() {
+    local rec=$1 bound items id n kind sigs ok secs
+    bound=$(vm_batch_bound) || { echo "no batch time bound in $VM_API_DOC"; return 0; }
+    items=$(vm_batch_items) || { echo "no batch items in $VM_API_DOC"; return 0; }
+    [ -f "$rec" ] || { echo "no record of the batch at $rec"; return 0; }
+    for id in bt-rsa bt-ec; do
+        n=$(grep -c "^$id " "$rec" || true)
+        if [ "$n" != 1 ]; then echo "$id: $n lines in the record, expected 1"; continue; fi
+        read -r _ kind sigs ok secs < <(grep "^$id " "$rec")
+        [ "$kind" = tpm ] || echo "$id: the kind is '$kind', expected tpm"
+        [ "$sigs" = "$items" ] || echo "$id: $sigs signatures, expected $items (the documented batch size)"
+        [ "$ok" = "$sigs" ] && [ "$ok" != 0 ] || echo "$id: $ok of $sigs signatures verified, expected all"
+        if ! [[ ${secs:-} =~ ^[0-9]+(\.[0-9]+)?$ ]]; then echo "$id: the time '${secs:-}' is not a number"; continue; fi
+        awk -v t="$secs" -v b="$bound" 'BEGIN { exit !(t <= b) }' || echo "$id: $secs s is longer than the bound of $bound s in docs/api.md"
+    done
 }

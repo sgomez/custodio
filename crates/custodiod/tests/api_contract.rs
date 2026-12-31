@@ -292,6 +292,7 @@ fn differences(text: &str, sources: &Sources) -> Vec<String> {
             out.push(format!("{what} is {found:?}, the code enforces {want}"));
         }
     }
+    out.extend(client::batch_time_bound_problems(text));
     out
 }
 

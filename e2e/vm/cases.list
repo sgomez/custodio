@@ -77,3 +77,5 @@ vm-memory-coredump-stage
 vm-memory-coredump-crash
 vm-memory-coredump-crash-override
 vm-memory-coredump-control
+# F242: a full batch (the documented maximum) signed with an RSA 2048 and a P-256 key of kind tpm within the documented time bound; e2e/vm/batch.sh, judged by vm_judge_batch_time (e2e/vm/judge.sh)
+vm-batch-time

@@ -41,3 +41,4 @@ vm-memory-coredump-stage: lacking mode: the memory group runs in the full VM mod
 vm-memory-coredump-crash: lacking mode: the memory group runs in the full VM mode (SPEC acceptance 24); the unit, the kernel and the handlers do not depend on the TPM mode
 vm-memory-coredump-crash-override: lacking mode: the memory group runs in the full VM mode (SPEC acceptance 24); the unit, the kernel and the handlers do not depend on the TPM mode
 vm-memory-coredump-control: lacking mode: the memory group runs in the full VM mode (SPEC acceptance 24); the unit, the kernel and the handlers do not depend on the TPM mode
+vm-batch-time: lacking mode: both keys get the kind encrypted-tpm there (sign-kind-matches-mode, e2e/sign.py vm-lacking), so no key of kind tpm can be made; the case runs in the full VM mode (SPEC acceptance 12)
