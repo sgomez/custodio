@@ -24,7 +24,7 @@ DOC=${DOC:-docs/manual-acceptance.md}
 LIB=scripts/lib/docs_check.py
 M9LIB=scripts/lib/docs_m9.py
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"; jobs -p | xargs -r kill 2> /dev/null || true' EXIT
+trap '[ -n "${KEEP:-}" ] || rm -rf "$TMP"; jobs -p | xargs -r kill 2> /dev/null || true' EXIT
 CLI=$ROOT/target/debug/custodio-cli
 SERVER=${DOCS_API_SERVER:-$ROOT/target/debug/examples/docs_api_server}
 NAME=test-docs-manual-m9
@@ -93,6 +93,8 @@ good() { # good SIGNATURE-FILE MESSAGE-TEXT
     printf 'not %s' "$2" > "$CHECK_DIR/msg"
     ! verifies "$1" "$CHECK_DIR/msg" || { echo "$1 verifies for another message: the check proves nothing" >&2; return 1; }
 }
+ext=der # an ECDSA signature is read by openssl as DER; an RSA one is the raw signature (see the page)
+[ "${DOCS_FOR:-}" = rsa ] && ext=sig
 listed() { custodio list 2> /dev/null | grep -E "$1"; }
 while IFS= read -r cmd; do
     case $cmd in
@@ -109,8 +111,8 @@ while IFS= read -r cmd; do
             openssl pkcs12 -in "$P12" -passin "pass:$PASSWORD" -clcerts -nokeys 2> /dev/null | openssl x509 -pubkey -noout > "$CHECK_DIR/pub.expected" 2> /dev/null
             [ -s "$CHECK_DIR/pub.expected" ] && cmp -s pub.pem "$CHECK_DIR/pub.expected" || { echo "pub.pem is not the key of the .p12" >&2; exit 1; }
             echo pubkey >> "$log" ;;
-        "sig=\$(busctl "*" Sign suuuay "*) good sign.der one || exit 1; echo signed >> "$log" ;;
-        "reply=\$(busctl "*" SignBatch "*) good sig1.der one && good sig2.der two && good sig3.der three || exit 1; echo batch-signed >> "$log" ;;
+        "sig=\$(busctl "*" Sign suuuay "*) good "sign.$ext" one || exit 1; echo signed >> "$log" ;;
+        "reply=\$(busctl "*" SignBatch "*) good "sig1.$ext" one && good "sig2.$ext" two && good "sig3.$ext" three || exit 1; echo batch-signed >> "$log" ;;
         "custodio confirm ana 15s") listed '^ana .* 15s ' > /dev/null || { echo "the key is not on 15s" >&2; exit 1; }
             echo policy-15s >> "$log" ;;
         "custodio confirm ana always") listed '^ana .* always ' > /dev/null || { echo "the key is not on always" >&2; exit 1; }
@@ -132,10 +134,10 @@ CHECK
     chmod +x "$1"
 }
 
-# run_section SECTION DIR PREIMPORT WANT...: the console blocks of SECTION on a fresh fixture in DIR; every effect word in WANT must have been checked.
+# run_section SECTION DIR PREIMPORT KIND WANT...: the console blocks of SECTION (those `for=KIND` and those with no `for`) on a fresh fixture in DIR, whose key `ana` is of KIND (ec: p256.p12, rsa: rsa2048.p12); every effect word in WANT must have been checked.
 run_section() {
-    local page=$1 d=$2 pre=$3 rc=0 want bus_pid='' srv_pid=''
-    shift 3
+    local page=$1 d=$2 pre=$3 kind=$4 rc=0 want bus_pid='' srv_pid=''
+    shift 4
     mkdir -p "$d/home" "$d/state" "$d/ctl" "$d/work"
     chmod 700 "$d/state"
     stand_ins "$d"
@@ -160,13 +162,15 @@ CONF
     "$SERVER" "$(head -n 1 "$d/address")" "$d/state" "$d/ctl" > "$d/server.out" &
     srv_pid=$!
     timeout 20 sh -c 'until grep -q ready "$1"; do sleep 0.1; done' _ "$d/server.out" || { echo "the test server did not start" >&2; kill "$bus_pid" "$srv_pid"; return 1; }
+    P12=$ROOT/crates/custodiod/tests/fixtures/p256.p12
+    [ "$kind" = rsa ] && P12=$ROOT/crates/custodiod/tests/fixtures/rsa2048.p12
     cp "$P12" "$d/work/ana.p12"
     local env=(HOME="$d/home" PATH="$d/bin:$PATH" STUB_LOG="$d/stub.log" CHECK_DIR="$d" FIXTURE="$d/fixture.json" ADDRESS="$(head -n 1 "$d/address")"
         DBUS_SYSTEM_BUS_ADDRESS="$(head -n 1 "$d/address")" P12="$P12" PASSWORD="$PASSWORD" DOCS_PASSWORD="$PASSWORD" DOCS_ANSWER=yes DOCS_CHECK="$d/check.sh"
-        DOCS_HOME_SHOWN=/home/ana)
+        DOCS_HOME_SHOWN=/home/ana DOCS_FOR="$kind")
     if [ "$pre" = import ]; then
         # the key a later section starts from (the page's own import is section 34's)
-        (cd "$d/work" && env "${env[@]}" DOCS_CHECK='' python3 -I "$ROOT/$LIB" run "$ROOT/scripts/lib/docs_m9_import.md" "$d/work") > "$d/pre.out" 2>&1 || { sed 's/^/    /' "$d/pre.out" >&2; rc=1; }
+        (cd "$d/work" && env "${env[@]}" DOCS_CHECK='' DOCS_FOR=ec python3 -I "$ROOT/$LIB" run "$ROOT/scripts/lib/docs_m9_import.md" "$d/work") > "$d/pre.out" 2>&1 || { sed 's/^/    /' "$d/pre.out" >&2; rc=1; }
     fi
     env "${env[@]}" timeout 300 python3 -I "$ROOT/$LIB" run "$page" "$d/work" > "$d/run.out" 2> "$d/run.err" || rc=$?
     for want in "$@"; do
@@ -195,13 +199,17 @@ if not found:
 for i, b in enumerate(found):
     if subprocess.run(["bash", "-n"], input=b, text=True, capture_output=True).returncode:
         sys.exit("a gdbus block of section 34 is not valid shell: " + b[:60])' "$d/s34.md" || rc=1
-    run_section "$d/s34.md" "$d/r34" no installed imported pubkey signed batch-signed > "$d/o34" 2>&1 &
-    pids+=($!)
-    run_section "$d/s35.md" "$d/r35" no layered rebooted imported > "$d/o35" 2>&1 &
-    pids+=($!)
-    run_section "$d/s36.md" "$d/r36" import policy-15s counted policy-always > "$d/o36" 2>&1 &
-    pids+=($!)
-    for i in 0 1 2; do wait "${pids[$i]}" || { rc=1; cat "$d/o3$((4 + i))" >&2; }; done
+    # section 34 and 35 once for an ECDSA key and once for the RSA key of badssl.com (the blocks `for=ec` and `for=rsa`)
+    local runs=(34_ec 34_rsa 35_ec 35_rsa 36_ec) r
+    for r in "${runs[@]}"; do
+        case $r in
+            34_*) run_section "$d/s34.md" "$d/r$r" no "${r#*_}" installed imported pubkey signed batch-signed > "$d/o$r" 2>&1 & ;;
+            35_*) run_section "$d/s35.md" "$d/r$r" no "${r#*_}" layered rebooted imported > "$d/o$r" 2>&1 & ;;
+            36_*) run_section "$d/s36.md" "$d/r$r" import "${r#*_}" policy-15s counted policy-always > "$d/o$r" 2>&1 & ;;
+        esac
+        pids+=($!)
+    done
+    for i in "${!pids[@]}"; do wait "${pids[$i]}" || { rc=1; cat "$d/o${runs[$i]}" >&2; }; done
     return "$rc"
 }
 
@@ -238,8 +246,9 @@ sys.stdout.write(head + t)'
     control "the counting filter changed to a value the code cannot emit" sed 's/CUSTODIO_REMEMBERED=yes/CUSTODIO_REMEMBERED=no/'
     control "a count altered" sed '0,/^2$/s//3/'
     control "a hash changed in the batch (the signature does not verify for the input)" sed "s/^\\\$ printf 'two' > two.bin; /\$ printf 'twp' > two.bin; /"
+    control "the RSA data without the DigestInfo prefix" sed 's/ana 1 0 0 51 \$prefix \$digest/ana 1 0 0 32 $digest/'
     control "a bash block where a console block is required" blocks_of 't = t.replace("```console\n$ sudo dnf install", "```bash\n$ sudo dnf install", 1)'
-    control "a gdbus block that is not valid shell" sed "s/^gdbus call --system/gdbus call --system '/"
+    control "a gdbus block that is not valid shell" sed "0,/^gdbus call --system/s//gdbus call --system '/"
     control "every console block of section 36 removed" blocks_of 'a = t.index("\n## 36. "); b = t.index("\n## 37. "); t = t[:a] + re.sub(r"```console.*?```\n", "", t[a:b], flags=re.S) + t[b:]'
     control "a broken link" sed '$a [x](no-such-file.md)'
     for i in "${!pids[@]}"; do

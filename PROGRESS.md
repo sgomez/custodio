@@ -229,3 +229,10 @@ with an empty context.
 - M8 cut needed no change (its sections are bounded to the next number). Time: `test-docs-manual-m9.sh` 3 s wall with the 10 controls (builds cached); M7 and M8 pass.
 - Passed on this tree: `just quick`, `test-docs-manual-m9`, `test-docs-manual-m8`, `test-docs-manual-m7`.
 - Next: the loop runs the verify.
+
+### 2026-12-31 — F244 — attempt 2 (findings fix)
+- Finding 1 (RSA): the badssl.com certificate is RSA 2048, so sections 34 and 35 now have `console for=ec` and `console for=rsa` blocks for the import, `Sign` and `SignBatch`. RSA uses mechanism 1, the SHA-256 `DigestInfo` prefix before each hash, a 256-byte reply, and `openssl dgst -verify` on the raw bytes. The script runs 34 and 35 twice (`DOCS_FOR=ec` on `p256.p12`, `DOCS_FOR=rsa` on `rsa2048.p12`), and 36 once. The signatures verify against the key derived from the `.p12`, and not against another message. New control: the RSA data without the prefix.
+- Finding 2: the `gdbus` text block now has `SignBatch` as well (checked with `bash -n`). Its control broke the first line only; now `0,/…/`, because the old one inserted an even number of quotes.
+- Finding 3: the `ListKeys` awk picks the key by its id `"ana"`, so other keys do no harm.
+- Passed: `just quick`, `test-docs-manual-m9` (3.4 s wall), `test-docs-manual-m8`, `test-docs-manual-m7`.
+- Next: the loop runs the verify.

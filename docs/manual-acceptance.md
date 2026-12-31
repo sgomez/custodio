@@ -1590,9 +1590,20 @@ $ sudo dnf install ./custodio-0.11.0-1.x86_64.rpm
    (https://badssl.com/certs/badssl.com-client.p12, password `badssl.com`) signs you in at https://client.badssl.com/. Use `--id ana`
    and write the first line it prints in the form (the kind of your machine may differ from the one shown):
 
-```console
+```console for=ec
 $ custodio import --id ana ana.p12
 warn  ana  ecdsa-p256  encrypted-host
+      Root, and anyone with a copy of /var/lib, can use this key.
+      Delete the original: shred -u ana.p12
+      Restart Firefox, and any program using Custodio, to see the key.
+```
+
+The certificate of badssl.com is RSA 2048, so with it the first line is `warn  ana  rsa2048  encrypted-host` and steps 5 and 6 are
+the RSA blocks below (`for=rsa`), not the ECDSA ones. Use the pair of your key's type:
+
+```console for=rsa
+$ custodio import --id ana ana.p12
+warn  ana  rsa2048  encrypted-host
       Root, and anyone with a copy of /var/lib, can use this key.
       Delete the original: shred -u ana.p12
       Restart Firefox, and any program using Custodio, to see the key.
@@ -1601,10 +1612,11 @@ warn  ana  ecdsa-p256  encrypted-host
 3. Close Firefox completely, run `custodio setup browsers enable` ([docs/install.md](install.md)), start Firefox and open
    https://client.badssl.com/ (a person's). Approve the dialog: the page must turn green. Read in the dialog the program (Firefox)
    and the key (`ana`) and write both in the form.
-4. Take the public key of the key from the service. The check after it derives the same key from the file you imported:
+4. Take the public key of the key `ana` from the service (the command picks the key by its id, so other keys on the machine do no harm). The check
+   after it derives the same key from the file you imported:
 
 ```console
-$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 ListKeys | awk '{ for (i = 7; i <= NF; i++) printf "\\%03o", $i }' | xargs -0 printf > listed.der
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 ListKeys | awk '{ for (i = 3; i <= NF; i++) if ($i == "\"ana\"") { for (j = 1; j <= $(i + 3); j++) printf "\\%03o", $(i + 3 + j); exit } }' | xargs -0 printf > listed.der
 $ openssl x509 -inform der -in listed.der -pubkey -noout > pub.pem
 ```
 
@@ -1612,7 +1624,7 @@ $ openssl x509 -inform der -in listed.der -pubkey -noout > pub.pem
    `busctl`, and the key `ana`, write them in the form, and approve. The reply is 64 bytes; the signature is verified with `openssl`
    ([docs/api.md](api.md) explains each line):
 
-```console
+```console for=ec
 $ printf 'one' > one.bin
 $ digest=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1)
 $ sig=$(busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 Sign suuuay ana 4161 0 0 32 $digest)
@@ -1625,11 +1637,28 @@ $ openssl dgst -sha256 -verify pub.pem -signature sign.der one.bin
 Verified OK
 ```
 
+   With an RSA key (`rsa2048`) the call is the same with mechanism 1 (`CKM_RSA_PKCS`) and the data is the SHA-256 `DigestInfo`: the 19
+   bytes of its prefix and then the digest ([docs/api.md](api.md), "Hashing stays in the client"). The reply is 256 bytes, the signature
+   itself, and `openssl` verifies it as it is:
+
+```console for=rsa
+$ printf 'one' > one.bin
+$ prefix='48 49 48 13 6 9 96 134 72 1 101 3 4 2 1 5 0 4 32'
+$ digest=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1)
+$ sig=$(busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 Sign suuuay ana 1 0 0 51 $prefix $digest)
+$ echo "$sig" | cut -d' ' -f1,2
+ay 256
+$ set -- $sig; shift 2
+$ printf "$(printf '\\%03o' "$@")" > sign.sig
+$ openssl dgst -sha256 -verify pub.pem -signature sign.sig one.bin
+Verified OK
+```
+
 6. `SignBatch` of three hashes with the title `Contrato Peñíscola.pdf` ([docs/api.md](api.md)). One dialog appears for the three signatures
    (a person's): read in it the count, which must be 3, and the title, which is the program's words and not Custodio's, and write both in
    the form. Approve. The reply holds three signatures and each is verified:
 
-```console
+```console for=ec
 $ printf 'two' > two.bin; printf 'three' > three.bin
 $ d1=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1); d2=$(openssl dgst -sha256 -binary two.bin | od -An -v -tu1); d3=$(openssl dgst -sha256 -binary three.bin | od -An -v -tu1)
 $ reply=$(busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SignBatch suuuaays ana 4161 0 0 3 32 $d1 32 $d2 32 $d3 'Contrato Peñíscola.pdf')
@@ -1643,12 +1672,34 @@ Verified OK
 Verified OK
 ```
 
+   With an RSA key the batch is the same, each hash with the `$prefix` before it (51 bytes each), and each signature is 256 bytes:
+
+```console for=rsa
+$ prefix='48 49 48 13 6 9 96 134 72 1 101 3 4 2 1 5 0 4 32'
+$ printf 'two' > two.bin; printf 'three' > three.bin
+$ d1=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1); d2=$(openssl dgst -sha256 -binary two.bin | od -An -v -tu1); d3=$(openssl dgst -sha256 -binary three.bin | od -An -v -tu1)
+$ reply=$(busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SignBatch suuuaays ana 1 0 0 3 51 $prefix $d1 51 $prefix $d2 51 $prefix $d3 'Contrato Peñíscola.pdf')
+$ echo "$reply" | cut -d' ' -f1,2
+aay 3
+$ set -- $reply; shift 2
+$ for n in 1 2 3; do shift; printf "$(printf '\\%03o' "${@:1:256}")" > sig$n.sig; shift 256; done
+$ for pair in 1:one 2:two 3:three; do openssl dgst -sha256 -verify pub.pem -signature sig${pair%%:*}.sig ${pair##*:}.bin; done
+Verified OK
+Verified OK
+Verified OK
+```
+
 7. The same two calls with `gdbus`, if that is the client you have (a person's: this block is checked only for its syntax and its link,
    [docs/api.md](api.md)). The hash is the `$digest` of step 5, as a list of bytes:
 
 ```text
 gdbus call --system --dest com.rfirma.Custodio1 --object-path /com/rfirma/Custodio1 --method com.rfirma.Custodio1.Sign ana 4161 0 0 "[$(echo $digest | tr ' ' ',')]"
+bytes() { echo "[$(echo $* | tr ' ' ',')]"; }
+gdbus call --system --dest com.rfirma.Custodio1 --object-path /com/rfirma/Custodio1 --method com.rfirma.Custodio1.SignBatch ana 4161 0 0 "[$(bytes $d1),$(bytes $d2),$(bytes $d3)]" 'Contrato Peñíscola.pdf'
 ```
+
+   `$d1`, `$d2` and `$d3` are those of step 6. With an RSA key use mechanism 1 and put `$prefix` before each hash. The output is the same data
+   as `busctl` prints, in GVariant text: convert it to bytes and verify it as above.
 
    Write the versions in the form (`busctl --version` or `gdbus` from `gio`, `firefox --version`, `pkaction --version`, `gnome-shell --version`).
 
@@ -1667,7 +1718,7 @@ $ sudo systemctl reboot
 
 2. After the reboot import a certificate as in step 2 of section 34 (a person's):
 
-```console
+```console for=ec
 $ custodio import --id ana ana.p12
 warn  ana  ecdsa-p256  encrypted-host
       Root, and anyone with a copy of /var/lib, can use this key.
@@ -1675,9 +1726,19 @@ warn  ana  ecdsa-p256  encrypted-host
       Restart Firefox, and any program using Custodio, to see the key.
 ```
 
+With the RSA certificate of badssl.com the first line is:
+
+```console for=rsa
+$ custodio import --id ana ana.p12
+warn  ana  rsa2048  encrypted-host
+      Root, and anyone with a copy of /var/lib, can use this key.
+      Delete the original: shred -u ana.p12
+      Restart Firefox, and any program using Custodio, to see the key.
+```
+
 3. Close Firefox completely and run `custodio setup browsers enable` as in step 4 of section 31. Open https://client.badssl.com/ in the
    Flatpak Firefox (a person's) and approve the dialog: the page turns green. Read the program in the dialog (`org.mozilla.firefox`) and the key.
-4. Do steps 4 to 7 of section 34 on this machine, with `busctl` (on KDE the dialog is Plasma's, and what it names may differ: write what you
+4. Do steps 4 to 7 of section 34 on this machine (the pair of blocks of your key's type), with `busctl` (on KDE the dialog is Plasma's, and what it names may differ: write what you
    read). The dialog of the batch shows the count 3 and the title. Write the versions in the form (`rpm-ostree status` for the image,
    `plasmashell --version`, `flatpak info org.mozilla.firefox`, `flatpak --version`, `pkaction --version`).
 
