@@ -33,6 +33,7 @@ check_doc() {
 [ -s "$THREAT" ] || { echo "test-docs-threat-model: $THREAT is missing or empty" >&2; exit 1; }
 check_doc "$THREAT" || fail=1
 check_doc "$SECURITY" "$THREAT" || fail=1
+check_doc docs/threat-model-browsers.md || fail=1
 
 # Controls: each must fail.
 control() { # control NAME DOC REQUIRED...

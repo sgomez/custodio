@@ -121,7 +121,7 @@ caller and Firefox only as a record. The journal fields say:
 
 | Field | Value for a call from `org.mozilla.firefox` |
 |---|---|
-| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process. GNOME's dialog names no program |
+| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process. The dialog names the Flatpak app by its app-id (`The Flatpak app org.mozilla.firefox`), a hint read from the scope name, as in the next row |
 | `CUSTODIO_UID` | the user's uid |
 | `CUSTODIO_APP_ID_STATE` | `read` |
 | `CUSTODIO_APP_ID` | `org.mozilla.firefox` |
@@ -181,7 +181,11 @@ could not name, no such key) leaves no `sign_batch` entry. The outcomes and prio
 entry has the fields of a `sign` entry (key, mechanism, caller, app-id, storage kind, cause, transport) plus
 `CUSTODIO_SIGNATURES`. `signed` means every signature was made, and the count is the number returned; `denied`,
 `authorization_unavailable` and `signing_failed` mean none was returned, and the count is the number asked for. The
-title of the call is never written.
+title of the call is never written. To list them:
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign_batch
+```
 
 | Outcome | Priority | Meaning |
 |---|---|---|
@@ -263,7 +267,12 @@ decide, with the policy before and after in `CUSTODIO_POLICY_OLD` and `CUSTODIO_
 already has asks nothing, changes nothing and leaves no entry; a call that fails before polkit is asked
 (invalid arguments, unknown caller, no such key) leaves none either. The entry is submitted before the policy is
 stored, still under the lock of that key: if it cannot be submitted the policy is not stored and the call fails as
-`AuditUnavailable`. Changes and deletes of one key run one at a time. `KeyPolicy` asks no polkit and leaves no entry.
+`AuditUnavailable`. Changes and deletes of one key run one at a time. `KeyPolicy` asks no polkit and leaves no entry. To list
+the changes:
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=change_policy
+```
 
 ### purge
 

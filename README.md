@@ -1,13 +1,13 @@
 # Custodio
 
 A Linux system service that keeps your signing keys out of your reach and asks you through
-polkit before every signature.
+polkit before every signature, and tells you which program asks.
 
 A key in a `.p12` file or an NSS database can be used by any process running as you, an AI agent
 with a shell included, without you noticing. Custodio imports the `.p12` into a service with its
 own uid, so your processes can ask it to sign but cannot read or copy the key. Every signature,
 import, deletion and certificate replacement needs your approval for that one call, and leaves an
-entry in the journal. Each key belongs to the user who imported it.
+entry in the journal. The one exception is a key you set to `15s` yourself (see below). Each key belongs to the user who imported it.
 
 Programs use it as a PKCS#11 token: Firefox, LibreOffice and anything else that speaks PKCS#11.
 Keys are RSA 2048 or ECDSA P-256.
@@ -16,7 +16,7 @@ It stops a process running as you from signing by mistake. It does not protect a
 running as the same uid, against root, or your intent: the dialog cannot prove what is being
 signed. What it protects, from whom and what it leaves out is in the [threat model](docs/threat-model.md); to
 report a vulnerability, see [SECURITY.md](SECURITY.md). Roadmap in [docs/milestones.md](docs/milestones.md); what the first public release contains is in the
-[release notes](docs/release-notes-v0.8.0.md) (and [0.9.0](docs/release-notes-v0.9.0.md), [0.10.0](docs/release-notes-v0.10.0.md)), and the steps a person checks it by in
+[release notes](docs/release-notes-v0.8.0.md) (and [0.9.0](docs/release-notes-v0.9.0.md), [0.10.0](docs/release-notes-v0.10.0.md), [0.11.0](docs/release-notes-v0.11.0.md)), and the steps a person checks it by in
 [docs/manual-acceptance.md](docs/manual-acceptance.md).
 
 ## Names
@@ -73,6 +73,38 @@ POLICY, SUBJECT, EXPIRES) comes first; a script gets the rows only. Text from a 
 escaped, so it cannot change your screen. `custodio list ana` shows that one key in full, and `custodio list -v` every
 key: the whole subject, the issuer, the serial number, the start and end of the validity and the SHA-256 fingerprint of
 the certificate.
+
+### What the dialog shows
+
+The polkit dialog names the program that asks and the key, for example "The program rfirma asks to sign with the key ana".
+A batch of signatures has its own dialog, which says how many documents it approves, with the title the program gave it; the
+dialog of an import names the program. The program's name is a hint, not proof: a process chooses its own name, so read it as
+you would read a caller id, and refuse what you did not start. If the program cannot be identified the dialog says it is
+unknown, and the request is treated the same way. Nothing the program sends can change the rest of the dialog.
+
+### The `15s` policy
+
+By default every signature asks (`always`). For a key you use in bursts, such as a client certificate in Firefox, you can set
+the policy `15s`: after you approve one signature, the same program can sign again with that key for 15 seconds or 6
+signatures, whichever ends first, without a dialog. It costs this: during that time a compromised program, or any code in the
+same process, can sign anything with that key, unseen, because the service sees only a hash; a Flatpak's processes share the
+approval, and a polkit rule an administrator adds meanwhile applies only from the next dialog. `custodio confirm` says so before
+it asks, and asks polkit to approve the change; going back to `always` asks nothing. Signatures made without asking are
+marked in the journal ([docs/audit.md](docs/audit.md#remembered-approval)).
+
+```console
+$ custodio confirm ana 15s
+For 15 seconds after you approve one signature, a compromised program, or any code in the same process, can sign anything with this key, unseen.
+A Flatpak's processes share that approval.
+A polkit rule added meanwhile applies only from the next dialog.
+ok    ana  approval remembered for 15 seconds
+$ custodio confirm ana always
+ok    ana  asks every time
+```
+
+If polkit denies the change, `custodio confirm` says the policy was not changed and exits with status 1.
+
+### Deleting a key
 
 `custodio delete <key id>` asks you to type `yes` and then polkit. You only see and sign with your own keys. Over SSH or on
 a console without a graphical polkit agent, `import` and `delete` ask for the password on the terminal. Details in
@@ -145,8 +177,8 @@ button goes through the document portal and the snap is then denied access to th
 - Mozilla's own Firefox build on Fedora and RHEL/Alma uses its bundled NSS and does not see Custodio. Register it by
   hand as [docs/install.md](docs/install.md) ("Firefox") describes. Their packaged Firefox needs nothing: the
   system NSS loads p11-kit, which already shows Custodio, and `custodio setup browsers enable` says so and leaves those profiles alone.
-- TLS client authentication with a Custodio key shows one polkit dialog for every signature, which can be several for
-  one page.
+- TLS client authentication signs once per connection a page opens. With an `always` key each signature shows a polkit
+  dialog, which can be several for one page; with a `15s` key the first asks and the others within the approval do not.
 - A lost key needs the original `.p12`.
 
 ## Full-disk encryption
@@ -169,7 +201,9 @@ cannot classify is a reason to look, not proof of a problem. The rules are in `d
 
 Client authors: see [docs/api.md](docs/api.md) for detecting the service (on the host and from a flatpak), every
 method with its arguments, bounds, results and errors, the polkit dialogs, ownership, what is journalled, and a
-`busctl` example per operation.
+`busctl` example per operation. A client that has several documents to sign at one moment calls `SignBatch` (at most 8 items and
+a title): one dialog approves the whole list and says how many; the details are in the document, and the command line has no
+command for it.
 
 ## Development
 

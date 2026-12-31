@@ -1,3 +1,126 @@
+## [unreleased]
+
+### 🚀 Features
+
+- *(F230)* Add dialog cleaning, message details and dialog_text fuzz target
+- *(F231)* Identify the calling program from the pinned process
+- *(F232)* Send the program and key id to polkit with sign, delete, replace and import
+- *(F232)* Tick the contract steps and record the run
+- *(F233)* Add the dialog e2e step and record that native names are unreadable
+- *(F233)* Add the dialog judge, its negative control and the five-target runs
+- *(F234)* Store the key policy in the record, journal a policy that cannot be used
+- *(F234)* Kill policy mutants, condense findings index, hand off
+- *(F235)* Add the remembered approval state machine with an injectable clock
+- *(F236)* Add SetKeyPolicy and KeyPolicy with their polkit action and journal entry
+- *(F237)* Wire the remembered approval into the bus sign for 15s keys
+- *(F237)* Use the remembered approval on the snap socket and mark unasked signatures
+- *(F237)* Add the fixture-seams check for custodiod and the journal mark
+- *(F238)* Add custodio confirm, import --confirm=15s and the policy in list
+- *(F240)* Add SignBatch on the system bus with its own polkit action
+- *(F241)* Record a SignBatch as its own sign_batch journal operation with its count
+- *(F241)* Add the batch constants to custodio-client and complete docs/api.md and its checks
+- *(F242)* Add the batch-* container cases and their judge
+- *(F242)* Add vm-batch-time, its judge and the batch time bound of docs/api.md
+
+### 🐛 Bug Fixes
+
+- *(F232)* Strip the trailing nul of the bus security label
+- *(F236)* Read the journal outcome names from operation_outcomes.rs in the docs check
+- *(F239)* Keep the import's polkit agent for the policy call of import --confirm
+- *(F239)* Update zbus to 6.11.1 for RUSTSEC-2026-0740, found by cargo deny in just check
+- *(F239)* Show the POLICY column in the list examples of the README and guides (F238)
+- *(F239)* Judge CUSTODIO_REMEMBERED queries, add the dialog and confirm groups to the select test
+- *(F239)* Read the gap table without a pipe that SIGPIPE can fail under pipefail (F168)
+- *(F239)* Give the socket_message fuzz target the remembered table of Signing (F237)
+- *(F239)* Read list cells after the POLICY column in the e2e judges (F238)
+- *(F239)* Make the e2e steps robust when six runs share one host
+
+### 📚 Documentation
+
+- Mark milestone M8 as done
+- Open milestone M9
+- Write the M9 idea
+- Add the confirmation policy per key to the M9 idea
+- Add spec drafted by the planner
+- Apply the review to the M9 spec
+- Merge the M9 features into 21 and reword the authorization rule
+- *(F228)* Add contract
+- *(F228)* Add polkit message, forgery and batch timing finding
+- *(F229)* Record the manual acceptance run on GNOME and KDE
+- *(F230)* Add contract
+- *(F231)* Add contract
+- *(F231)* Revise contract
+- *(F231)* Tick mutants step and record the run
+- *(F232)* Add contract
+- *(F232)* Revise contract
+- *(F232)* Amend contract to drop the unknown caller on the snap socket
+- *(F233)* Add contract
+- *(F233)* Record the session in PROGRESS
+- *(F233)* Allow the service to read the comm of native callers
+- *(F233)* Add the unit and gate change to the scope
+- Answer the blocked question
+- *(F234)* Add contract
+- *(F234)* Add the downgrade probe and the evaluator's notes to the contract
+- *(F234)* Address evaluator findings in the contract
+- *(F234)* Make the docs tests cover the audit.md section of the new id
+- *(F234)* Record the downgrade check and the storage decision
+- *(F235)* Add contract
+- *(F236)* Add contract
+- *(F237)* Add contract
+- *(F237)* Revise contract after evaluator review
+- *(F237)* Record the evidence runs
+- *(F238)* Add contract
+- *(F238)* Tick the contract steps
+- *(F238)* Amend contract to the built evidence
+- *(F238)* Amend contract to name the binary-level tests and their cost
+- *(F239)* Add contract
+- *(F239)* Tick the built steps and record the progress
+- *(F239)* Record the checkpoint progress
+- *(F239)* Record the checkpoint commands that passed
+- *(F239)* Record the e2e totals per target and tick the checkpoint
+- *(F239)* Record the e2e fixes under load and the passing run
+- *(F240)* Add contract
+- *(F240)* Amend contract to inject failures with a credentials double, not a seam
+- *(F240)* Tick the steps and record the passing evidence
+- *(F241)* Add contract
+- *(F242)* Add contract
+- *(F242)* Tick the contract and record the progress
+- *(F243)* Add contract
+- *(F243)* Revise contract after evaluator review
+
+### 🧪 Testing
+
+- *(F236)* Kill the policy mutants, hand off
+- *(F236)* Pin the client's policy constants to the live service, cover the unusable key
+- *(F237)* Cover matching and the ending events of the remembered approval
+- *(F237)* Cover concurrent signs, the held dialog and the exit of a waiting call
+- *(F237)* Cover the journal mark, the details and the refused entry on the bus
+- *(F237)* Cover restart, the held clock, polkit error and a dropped call
+- *(F237)* Fix lints and condense decisions.md for the size gate
+- *(F237)* Cover the dropped waiter and the end of the watch
+- *(F237)* Move the lifecycle tests to their own file
+- *(F237)* Cover the watch while a dialog is open
+- *(F237)* Cover the findings of the evaluator's review
+- *(F237)* Wait on a watch tick counter instead of a fixed sleep
+- *(F237)* Cover the count, the same-process denial and a failed delete
+- *(F238)* Cover the failure sentence; docs(F238): record the evidence runs
+- *(F238)* Run the real binary's confirm and import --confirm against the bus
+- *(F239)* Type a password only after the prompt has cleared the echo in cli-pty.py
+- *(F239)* Add the snap-dialog-names and snap-remembered VM cases and their fixtures
+- *(F239)* Cover the run failure messages in custodio-cli for the CRAP gate
+- *(F239)* Cover the display of a run failure for the CRAP gate
+- *(F240)* Run each failure and denial case as its own test
+- *(F242)* Snap-unknown-methods also calls SignBatch
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Bump taiki-e/install-action
+- Add feature list drafted by the initializer
+
+### 💼 Other
+
+- *(deps)* Bump the cargo group across 1 directory with 5 updates
+- *(F233)* Set ProtectProc=default so native program names are readable
 ## [0.10.0] - 2026-12-29
 
 ### 🚀 Features

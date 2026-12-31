@@ -269,7 +269,7 @@ polkit identifies the process that asks for a signature from what the bus tells 
 (`dbus-broker`, and `dbus-daemon` 1.16 or later) return a `ProcessFD` in the connection credentials: a
 pidfd that stays bound to that process. Without it polkit falls back to a plain PID, and a PID can be
 reused. A process could then race the check and be authorized as another one. That would defeat the
-polkit prompt that Custodio asks for on every signature.
+polkit prompt that Custodio asks for before it signs.
 
 So a bus without `ProcessFD` is refused twice:
 
@@ -307,7 +307,26 @@ running, D-Bus activation starts the new one at the next call.
 
 A signature that is waiting for polkit at that moment fails closed: the restart ends the request, the caller
 gets an error, and nothing is signed. A signature never succeeds without its journal entry. Ask again after the
-upgrade; the authorization of the earlier request is not kept, because every signature calls polkit.
+upgrade; the authorization of the earlier request is not kept, because every `Sign` and every `SignBatch` calls polkit, and
+the remembered approval of a `15s` key lives only in the service's memory, so a restart ends it.
+
+### Going back to 0.10.0
+
+A key whose policy is `15s` (set with `custodio confirm KEY 15s`) is stored in a record that 0.10.0 does not read. If you install
+0.10.0 while such a key exists (`docs/findings/F234.md` has the run):
+
+- `ListKeys` fails for the whole owner with `Internal`, so `custodio list` and the keys Firefox shows fail, even for the keys on
+  `always`. It works again once the `15s` key is deleted.
+- `Sign` with the `15s` key asks polkit and then fails with `Internal`. It never signs.
+- `DeleteKey` of the `15s` key works, and brings listing back. A key imported again under the same id is `always`.
+- Keys on `always` sign as before. Installing this release again reads the `15s` key as `15s` again.
+
+To avoid all of it, set every key to `always` before you install 0.10.0. It asks nothing:
+
+```bash
+custodio list
+custodio confirm KEY always
+```
 
 ## Removing and purging
 
