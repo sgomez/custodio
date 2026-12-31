@@ -179,7 +179,7 @@
         "F243"
       ],
       "verify": "just quick && scripts/test-docs-manual-m9.sh && scripts/test-docs-manual-m8.sh && scripts/test-docs-manual-m7.sh",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F245",
