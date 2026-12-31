@@ -7,7 +7,7 @@
 #            (it is the harness's, not the product's). The report, the exit status and the hashes of the module and the copy are kept in $WORK/snap
 #   sign     under `snap run --shell firefox`: the client lists the keys, reads the certificates and signs three times (rsa, ec, rsa); the pids are kept
 #   bus      the bus call from the confinement and the identical call outside it (the same tool: snap-client.py call bus ListKeys)
-#   unknown  from the confinement: ImportP12, DeleteKey, ReplaceCertificate as method calls on the socket
+#   unknown  from the confinement: ImportP12, DeleteKey, ReplaceCertificate, SignBatch as method calls on the socket
 #   dialog   (F239) the polkit message of a Sign through the socket on an `always` key; then the ec key's rsa sibling set to `15s`: three signatures of one process over new
 #            connections, then a second process; the agent's request counts after each step are kept (dlg.counts)
 #   delete   deletes the user's keys
@@ -90,7 +90,7 @@ bus)
     timeout 60 python3 -I "$CL" call bus ListKeys "$uid" | sed '/^pid/d' > "$SN/bus-out.out" || true
     ;;
 unknown)
-    for m in ImportP12 DeleteKey ReplaceCertificate; do
+    for m in ImportP12 DeleteKey ReplaceCertificate SignBatch; do
         inclient "um-raw-$m" call p2p "$m"
         sed '/^pid/d' "$SN/um-raw-$m.out" > "$SN/um-$m.out"
         if [ ! -s "$SN/um-$m.out" ]; then echo "error no answer: $(head -c 200 "$SN/um-raw-$m.err")" > "$SN/um-$m.out"; fi

@@ -77,7 +77,7 @@ echo "custodiod: peer refused: the peer's label is refused: peer is unconfined" 
 cp unconf.refusal.log root.refusal.log
 echo "custodiod: peer refused: the peer's label is refused: peer is another snap" > other.refusal.log
 echo 'snap.e2e-other.app (enforce)' > other.label; echo connected > other.connect
-for m in ImportP12 DeleteKey ReplaceCertificate; do echo "error org.freedesktop.DBus.Error.UnknownMethod: no such method $m" > um-$m.out; done
+for m in ImportP12 DeleteKey ReplaceCertificate SignBatch; do echo "error org.freedesktop.DBus.Error.UnknownMethod: no such method $m" > um-$m.out; done
 for n in keys state journal agent; do echo "same-$n" > um.$n.before; echo "same-$n" > um.$n.after; done
 # F239: the dialog and remembered cases: three earlier requests, then one Sign on an always key, the change to 15s, three signatures of one process, one of another
 S=com.rfirma.custodio.sign
@@ -121,6 +121,7 @@ ctl unconf-listed snap-refused-unconfined "printf 'token\tsn-rsa\n' > unconf.out
 ctl root-new-sign snap-refused-root 'echo 4 > root.signs.after'
 ctl other-wrong-reason snap-refused-other-snap "echo 'custodiod: peer refused: the peers label is refused: peer is unconfined' > other.refusal.log"
 ctl um-success snap-unknown-methods "echo ok > um-ImportP12.out"
+ctl um-batch-succeeded snap-unknown-methods "echo ok > um-SignBatch.out"
 
 ctl dlg-no-snap-name snap-dialog-names "sed -i 's/The snap firefox asks to sign with the key sn-alice-ec/An unknown program asks to sign with the key sn-alice-ec/' dlg.messages"
 ctl dlg-no-key snap-dialog-names "sed -i 's/with the key sn-alice-ec/with an unknown key/' dlg.messages"

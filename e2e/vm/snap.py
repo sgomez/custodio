@@ -290,7 +290,7 @@ def j_refused_other(d, _):
 
 
 def j_unknown(d, ids):
-    methods = ("ImportP12", "DeleteKey", "ReplaceCertificate")
+    methods = ("ImportP12", "DeleteKey", "ReplaceCertificate", "SignBatch")
     p = need(d, *[f"um-{m}.out" for m in methods], "um.keys.before", "um.keys.after", "um.state.before", "um.state.after", "um.journal.before", "um.journal.after", "um.agent.before", "um.agent.after")
     if p:
         return p
