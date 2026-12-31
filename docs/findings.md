@@ -115,3 +115,4 @@ Rules:
 - [F228](findings/F228.md) — polkit message: details work for the owner (polkit 125–128); unescaped, so the set bars `< > & $`; bound 64, U+200B every 20; batch max 8.
 - [F233](findings/F233.md) — `ProtectProc=invisible` hides other users' `comm`: native callers read "unknown"; polkitd asks the agent of the requesting process.
 - [F234](findings/F234.md) — downgrade: v0.10.0 refuses a `15s` key (version 2 record): `ListKeys` fails, that key never signs, delete works.
+- [F246](findings/F246.md) — M9 acceptance 14, 16: pass. Native Firefox is `firefox`; 6 signatures suffice; F5 may not sign.

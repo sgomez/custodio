@@ -1757,7 +1757,8 @@ ok    ana  approval remembered for 15 seconds
 
 1. Close Firefox completely and open https://client.badssl.com/ (a person's). Count the dialogs: **one**, if the page loads within 15 seconds
    (a page may make several connections; the first approval covers the signatures of the next 15 seconds or 6 signatures). Write the number.
-2. Wait more than 15 seconds and reload the page (a person's). A **second** dialog must appear. Write the total number of dialogs.
+2. Wait more than 15 seconds and reload the page with Ctrl+Shift+R (a person's). A **second** dialog must appear. Write the total number of
+   dialogs. A plain reload may sign nothing, and then nothing asks ([F246](findings/F246.md)).
 3. Count the journal entries of `Sign` made without asking, and all those of `Sign`. The numbers below are those of the test fixture; yours are
    what you write in the form (a person's: the real journal):
 
@@ -1769,7 +1770,7 @@ $ journalctl -b -o json _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CU
 ```
 
    The entries made without asking are the second number; the first minus the second are the ones that were asked. The dialogs you
-   counted must match the entries that were asked ([docs/audit.md](audit.md#remembered-approval)).
+   counted, with those of `Sign` in section 34 if it was the same boot, must match the entries that were asked ([docs/audit.md](audit.md#remembered-approval)).
 4. Return the key to `always`:
 
 ```console
@@ -1781,7 +1782,7 @@ ana  ecdsa-p256  encrypted-host  always  custodio test p256  2126-10-03
 
    The line of your key shows `always` in the fourth column; the rest is your key's.
 
-5. Reload the page again, several times (a person's): **every** signature must ask again. Write what you saw.
+5. Reload the page again with Ctrl+Shift+R, several times (a person's): **every** signature must ask again. Write what you saw.
 
 ## 37. M9 acceptance 17: the documents against the specification
 

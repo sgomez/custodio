@@ -244,3 +244,9 @@ with an empty context.
 - `just e2e-vm full` passed: 6 m 39 s wall (budget 700 s); `vm-batch-time` ok: bt-rsa 0.714 s, bt-ec 0.703 s for 8 signatures each, bound 5 s. `just e2e-vm lacking` passed: 2 m 36 s (budget 500 s); `vm-batch-time` skipped by `skip.list`.
 - No fix was needed, so no lock, seam, package file or document changed after 2314240 except this file and the contract ticks; the passes above stand for the final commit. Fixes: none.
 - Next: the loop runs the verify.
+
+### 2026-12-31 — F246 — manual acceptance
+- Done: sections 34 and 36 run by an agent in labvm `fedora44` (GNOME 50.0, native Firefox 150.0, 0.11.0 rpm); filled form in `docs/findings/F246.md`. All pass.
+- Fixed: section 36 says Ctrl+Shift+R (F5 20 s after a load signed nothing, so nothing asked) and which dialogs to compare with the journal.
+- Not done / known issues: a person has not reviewed the captures yet.
+- Next session should: nothing here; a person runs `just milestone pass F246`.
