@@ -1,4 +1,4 @@
-## [unreleased]
+## [0.11.0] - 2026-12-31
 
 ### 🚀 Features
 
@@ -21,6 +21,7 @@
 - *(F241)* Add the batch constants to custodio-client and complete docs/api.md and its checks
 - *(F242)* Add the batch-* container cases and their judge
 - *(F242)* Add vm-batch-time, its judge and the batch time bound of docs/api.md
+- *(F244)* Add the manual steps and forms of M9 and their test
 
 ### 🐛 Bug Fixes
 
@@ -34,6 +35,8 @@
 - *(F239)* Give the socket_message fuzz target the remembered table of Signing (F237)
 - *(F239)* Read list cells after the POLICY column in the e2e judges (F238)
 - *(F239)* Make the e2e steps robust when six runs share one host
+- *(F243)* Point install.md at the moved browsers page and check its links
+- *(F244)* Add the RSA path and the gdbus batch call to the M9 manual steps
 
 ### 📚 Documentation
 
@@ -87,6 +90,20 @@
 - *(F242)* Tick the contract and record the progress
 - *(F243)* Add contract
 - *(F243)* Revise contract after evaluator review
+- *(F243)* Add the M9 documents, release notes of 0.11.0 and test-docs-m9
+- *(F243)* Record the attempt 2 verify run
+- *(F244)* Add contract
+- *(F244)* Amend contract to drop the app-id journal fixture from acceptance 15
+- *(F245)* Add contract
+- *(F245)* Record the first passing gates
+- *(F245)* Record package and coverage gates
+- *(F245)* Record e2e
+- *(F245)* Record the VM suites and finish
+- *(F246)* Record the manual acceptance run on Fedora 44
+- *(F247)* Record the manual acceptance run on Bazzite with KDE
+- *(F248)* Correct the documents against the spec and record the reading
+- *(F248)* Add the 15s exception to the agents' polkit rules
+- Close milestone M9
 
 ### 🧪 Testing
 
