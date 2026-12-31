@@ -240,3 +240,4 @@ with an empty context.
 ### 2026-12-31 — F245 — attempt 1
 - Passed on 2314240 (no fix needed): `just quick` (stamp), `just check` 2 m 52 s, `just api-contract`, `just fuzz-smoke` 65 s (the recipe's `expected` names 20 targets; `cargo fuzz list` reports 1 + 12 + 7 = 20 in the three `fuzz/` dirs, so the contract's "19" was a miscount), `just memory-safety` 81 s.
 - Passed on the same tree (no fix): `just package-gates` 3 m 06 s; `just coverage-gate` 3 m 03 s, worst CRAP 30.0 at threshold 30 (1607 functions). No gate config or threshold file changed since 2314240.
+- `just e2e` (whole, 6 runs at once) passed: wall 239 s (4 m 06 s); per-target times in `target/e2e/timings.tsv`, all within `budgets.tsv`; 217 cases accounted for.
