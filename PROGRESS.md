@@ -236,3 +236,6 @@ with an empty context.
 - Finding 3: the `ListKeys` awk picks the key by its id `"ana"`, so other keys do no harm.
 - Passed: `just quick`, `test-docs-manual-m9` (3.4 s wall), `test-docs-manual-m8`, `test-docs-manual-m7`.
 - Next: the loop runs the verify.
+
+### 2026-12-31 — F245 — attempt 1
+- Passed on 2314240 (no fix needed): `just quick` (stamp), `just check` 2 m 52 s, `just api-contract`, `just fuzz-smoke` 65 s (the recipe's `expected` names 20 targets; `cargo fuzz list` reports 1 + 12 + 7 = 20 in the three `fuzz/` dirs, so the contract's "19" was a miscount), `just memory-safety` 81 s.
