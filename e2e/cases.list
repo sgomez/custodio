@@ -149,3 +149,15 @@ confirm-15s-expires
 confirm-15s-restart-asks
 confirm-always-every-sign-asks
 confirm-15s-dialog-text
+# F242: a SignBatch under the real polkitd and pkttyagent (e2e/batch-run.sh, judged by e2e/batch.py); never skipped.
+batch-three-asks-once
+batch-dialog-names
+batch-signatures-verify
+batch-title-diacritics
+batch-title-control
+batch-title-escape
+batch-title-bidi
+batch-title-linebreak
+batch-denied
+batch-denied-journal
+batch-journal-signed

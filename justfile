@@ -215,6 +215,7 @@ test-scripts:
     scripts/test-e2e-doctor.sh
     scripts/test-e2e-dialog.sh
     scripts/test-e2e-confirm.sh
+    scripts/test-e2e-batch.sh
     scripts/test-e2e-flatpak.sh
     scripts/test-e2e-journalkind.sh
     scripts/test-e2e-upgradekinds.sh

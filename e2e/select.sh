@@ -37,6 +37,7 @@ case_group() {
     doctor-*) echo doctor ;; # F204: custodio doctor as a regular user, containers only
     dialog-*) echo dialog ;; # F233: what pkttyagent shows, containers only, after flatpak
     confirm-*) echo confirm ;; # F239: the confirmation policy under pkttyagent, containers only, after dialog
+    batch-*) echo batch ;; # F242: a batch under pkttyagent, containers only, after confirm
     flatpak-*) echo flatpak ;; # F221: a fixture Flatpak installation, containers only, after doctor
     fingerprint-*) echo fingerprint ;; # F199: the fingerprint command on the real /etc, containers only
     tpmfail-*) echo tpmfail ;;
@@ -109,6 +110,7 @@ phase_runs() {
     flatpak) selected_in flatpak ;;
     dialog) selected_in dialog ;;
     confirm) selected_in confirm ;;
+    batch) selected_in batch ;;
     upgrade) selected_in upgrade || selected_in lifecycle ;;
     lifecycle) selected_in lifecycle ;;
     *) echo "select.sh: unknown phase '$1'" >&2; return 2 ;;

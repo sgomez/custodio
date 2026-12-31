@@ -92,10 +92,10 @@ if E2E_SELECT_FILE=$tmp/sel bash -c 'source "$1/e2e/select.sh"; phase_runs nonse
 # every id of the lists belongs to a group, and each script that reports ids of one step is in that group
 for id in $all; do
     g=$(bash -c 'source "$1/e2e/select.sh"; case_group "$2"' _ "$ROOT" "$id")
-    case $g in user | unavailable | journal | owner | ops-polkit | replace | delete | journal-ops | appid | cli | tpm | tpm-kind | sign | noplain | tpmdup | pcr | fallback | tpmfail | tpmclear | tpmslots | journalkind | fingerprint | doctor | flatpak | dialog | confirm | memory | upgrade | lifecycle | other-mode) ;; *) bad "$id: group '$g'" ;; esac
+    case $g in user | unavailable | journal | owner | ops-polkit | replace | delete | journal-ops | appid | cli | tpm | tpm-kind | sign | noplain | tpmdup | pcr | fallback | tpmfail | tpmclear | tpmslots | journalkind | fingerprint | doctor | flatpak | dialog | confirm | batch | memory | upgrade | lifecycle | other-mode) ;; *) bad "$id: group '$g'" ;; esac
 done
 # the guest uses the decision: each step is behind phase_runs
-for p in user unavailable journal owner ops-polkit replace delete journal-ops appid cli tpm-kind sign noplain tpmdup pcr fallback tpmfail tpmclear tpmslots journalkind fingerprint doctor flatpak dialog confirm memory upgrade lifecycle; do grep -q "phase_runs $p" "$ROOT/e2e/guest.sh" || bad "guest.sh does not ask phase_runs $p"; done
+for p in user unavailable journal owner ops-polkit replace delete journal-ops appid cli tpm-kind sign noplain tpmdup pcr fallback tpmfail tpmclear tpmslots journalkind fingerprint doctor flatpak dialog confirm batch memory upgrade lifecycle; do grep -q "phase_runs $p" "$ROOT/e2e/guest.sh" || bad "guest.sh does not ask phase_runs $p"; done
 # a target whose own list owes no M4 case does not run the M4 steps, with or without a selection (arch reported cases its accounting does not know)
 for tgt in arch "$tmp/no-such-dir"; do
     for sel in none "$tmp/sel"; do

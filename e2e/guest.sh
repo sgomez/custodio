@@ -316,7 +316,7 @@ if [ -z "$vm" ] && phase_runs fingerprint; then
 fi
 phase_done fingerprint
 
-# F204 doctor, F221 flatpak, F233 dialog, F239 confirm: containers only.
+# F204 doctor, F221 flatpak, F233 dialog, F239 confirm, F242 batch: containers only.
 cstep() { WORK=$work bash "/e2e/$1-run.sh" || fail "$1-run.sh failed"; }
 if [ -z "$vm" ] && phase_runs doctor; then cstep doctor; fi
 phase_done doctor
@@ -326,6 +326,8 @@ if [ -z "$vm" ] && phase_runs dialog; then cstep dialog; fi
 phase_done dialog
 if [ -z "$vm" ] && phase_runs confirm; then cstep confirm; fi
 phase_done confirm
+if [ -z "$vm" ] && phase_runs batch; then cstep batch; fi
+phase_done batch
 
 # F214 (containers only): the unit settings, the service limit and flag.
 if [ -z "$vm" ] && phase_runs memory; then WORK=$work bash /e2e/memory-run.sh || fail "memory-run.sh failed"; fi
