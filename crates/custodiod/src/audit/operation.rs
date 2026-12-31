@@ -315,15 +315,6 @@ impl OperationEntry {
         }
     }
 
-    /// The mechanism of a batch entry, when known.
-    #[must_use]
-    pub const fn mechanism(&self) -> Option<AuditMechanism> {
-        match self.kind {
-            Kind::Batch(_, m, _) => m,
-            _ => None,
-        }
-    }
-
     /// The cause of a failed batch, when it has one.
     #[must_use]
     pub const fn sign_cause(&self) -> Option<SignCause> {
