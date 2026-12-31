@@ -159,7 +159,7 @@
         "F241"
       ],
       "verify": "just quick && scripts/test-e2e-batch.sh && ! grep -qs '^batch-' e2e/targets/debian13/skip.list e2e/targets/ubuntu2604/skip.list e2e/targets/fedora44/skip.list e2e/targets/alma10/skip.list e2e/targets/arch/skip.list && just e2e-cases debian13 'batch-*' && just e2e-cases ubuntu2604 'batch-*' && just e2e-cases fedora44 'batch-*' && just e2e-cases alma10 'batch-*' && just e2e-cases arch 'batch-*' && scripts/test-e2e-vm-batch.sh && just e2e-vm-cases full 'vm-batch-*'",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F243",
