@@ -169,7 +169,7 @@
         "F242"
       ],
       "verify": "just quick && scripts/test-docs-m9.sh && scripts/test-docs-threat-model.sh && scripts/test-docs-api.sh && scripts/test-e2e-catalog.sh && scripts/test-docs-readme.sh && DOC=docs/release-notes-v0.11.0.md scripts/test-docs-release-notes.sh && cargo test -p custodio-cli --test help --locked",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F244",
