@@ -110,9 +110,10 @@ Rules:
 - [F201](findings/F201.md) — double prompt, switch + override on Ubuntu 26.04: matching finger prompts once, a wrong finger or no touch twice (B 20 s) or four times/40 s (Omarchy-style file); doctor warns on both fprintd lines.
 - [F224](findings/F224.md) — VM fingerprint flake: harness races (password flushed by the reader, scan before the socket accepts), fixed by retyping and retrying; no product cause.
 - [F225](findings/F225.md) — M8 acceptance 7 on Fedora 44: pass. A Flatpak Firefox leaves `lock` -> `IP:+2` and pid 2 is always alive, so `.parentlock` decides; GNOME's dialog of 0.10.0 named no program (0.11.0's names it, F228).
-- [F226](findings/F226.md) — M8 acceptance 8 on Bazzite: pass. `enable` leaves an empty NSS database in a profile never opened; `modutil` comes and goes with the package, so the final checks compare `pkcs11.txt`.
-- [F227](findings/F227.md) — M8 acceptance 9, the documents: `ListKeys` asks polkit nothing and leaves no entry, from the Flatpak too; the documents and the spec said otherwise.
+- [F226](findings/F226.md) — M8 acceptance 8 on Bazzite: pass. `enable` leaves an empty NSS database in a profile never opened; `modutil` comes and goes with the package, so compare `pkcs11.txt`.
+- [F227](findings/F227.md) — M8 acceptance 9, the documents: `ListKeys` asks polkit nothing and leaves no entry, from the Flatpak too.
 - [F228](findings/F228.md) — polkit message: details work for the owner (polkit 125–128); unescaped, so the set bars `< > & $`; bound 64, U+200B every 20; batch max 8.
 - [F233](findings/F233.md) — `ProtectProc=invisible` hides other users' `comm`: native callers read "unknown"; polkitd asks the agent of the requesting process.
 - [F234](findings/F234.md) — downgrade: v0.10.0 refuses a `15s` key (version 2 record): `ListKeys` fails, that key never signs, delete works.
 - [F246](findings/F246.md) — M9 acceptance 14, 16: pass. Native Firefox is `firefox`; 6 signatures suffice; F5 may not sign.
+- [F247](findings/F247.md) — M9 15, Bazzite KDE: pass.

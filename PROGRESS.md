@@ -250,3 +250,8 @@ with an empty context.
 - Fixed: section 36 says Ctrl+Shift+R (F5 20 s after a load signed nothing, so nothing asked) and which dialogs to compare with the journal.
 - Not done / known issues: a person has not reviewed the captures yet.
 - Next session should: nothing here; a person runs `just milestone pass F246`.
+
+### 2026-12-31 — F247 — manual acceptance
+- Done: section 35 (and 36 again) run by an agent in labvm `bazzite`, moved to the KDE image with `rpm-ostree rebase` (Bazzite 45, Plasma 6.8.4, Flathub Firefox 157.0.1, 0.11.0 rpm); filled form in `docs/findings/F247.md`. All pass.
+- Not done / known issues: a person has not reviewed the captures yet.
+- Next session should: nothing here; a person runs `just milestone pass F247`.
