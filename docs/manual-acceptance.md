@@ -1,4 +1,4 @@
-# Manual acceptance steps (M01 acceptance 11 to 13, M2 acceptance 12 to 15, M3 acceptance 14 to 16, M4 acceptance 13 to 15, M7 acceptance 20 to 22)
+# Manual acceptance steps (M01 acceptance 11 to 13, M2 acceptance 12 to 15, M3 acceptance 14 to 16, M4 acceptance 13 to 15, M7 acceptance 20 to 22, M9 acceptance 14 to 17)
 
 This page has four parts. Sections 1 to 9 are the M01 steps. A person follows them in a graphical Debian 13 or
 Ubuntu 26.04 session. They cover the M01 SPEC.md acceptance 11 (rFirma), 12 (LibreOffice) and 13 (the
@@ -1561,6 +1561,204 @@ commit) ________ Custodio package version before and, on Bazzite, after the upgr
 | 31.7 setup browsers disable, remove the package | | |
 | 31.8 final checks (paste the output of final-checks.sh) | | |
 | 32 documents against the finding and the spec | | |
+
+Every place the documents were not enough (file, step, what you needed and did not find):
+
+________
+
+Report the filled form to the milestone approver as in section 9. Do not paste key files, passwords or the `.p12`.
+
+## 34. M9 acceptance 14: Fedora 44, GNOME, native Firefox and a D-Bus client
+
+On Fedora 44 with GNOME and the native Firefox (`dnf install firefox`), **no Custodio installed**, a person uses
+[docs/install.md](install.md), [docs/api.md](api.md) and [docs/audit.md](audit.md) and does the steps below, writing in the form of
+section 38 the line on the screen that shows each result. Nothing here is run by the build loop on a real system.
+`scripts/test-docs-manual-m9.sh` runs every `console` block of sections 34 to 36 as written on a fixture (the real `custodio-cli` and the
+real service type on a private bus with a polkit that approves, stand-ins for `sudo`, `dnf`, `rpm-ostree`, `systemctl` and `journalctl`), so
+the output under a command is what a correct system prints, and it verifies the signatures with `openssl` against the key's own certificate.
+These are a person's and the script does not run them: the certificate you import, the polkit dialogs and what each one says, Firefox and
+https://client.badssl.com/, the real journal and the real versions. The signatures change on every run, so the page prints only the fixed
+part of the reply; the proof of a signature is `Verified OK`. Home directory names are `/home/ana`: yours is your own.
+
+1. Install the package ([docs/install.md](install.md), Fedora):
+
+```console
+$ sudo dnf install ./custodio-0.11.0-1.x86_64.rpm
+```
+
+2. Import a certificate (a person's: approve the polkit dialog). With no certificate of your own, the public one of badssl.com
+   (https://badssl.com/certs/badssl.com-client.p12, password `badssl.com`) signs you in at https://client.badssl.com/. Use `--id ana`
+   and write the first line it prints in the form (the kind of your machine may differ from the one shown):
+
+```console
+$ custodio import --id ana ana.p12
+warn  ana  ecdsa-p256  encrypted-host
+      Root, and anyone with a copy of /var/lib, can use this key.
+      Delete the original: shred -u ana.p12
+      Restart Firefox, and any program using Custodio, to see the key.
+```
+
+3. Close Firefox completely, run `custodio setup browsers enable` ([docs/install.md](install.md)), start Firefox and open
+   https://client.badssl.com/ (a person's). Approve the dialog: the page must turn green. Read in the dialog the program (Firefox)
+   and the key (`ana`) and write both in the form.
+4. Take the public key of the key from the service. The check after it derives the same key from the file you imported:
+
+```console
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 ListKeys | awk '{ for (i = 7; i <= NF; i++) printf "\\%03o", $i }' | xargs -0 printf > listed.der
+$ openssl x509 -inform der -in listed.der -pubkey -noout > pub.pem
+```
+
+5. `Sign` one hash with a D-Bus client (`busctl`, or `gdbus` in step 7). A polkit dialog appears (a person's): read the program, which is
+   `busctl`, and the key `ana`, write them in the form, and approve. The reply is 64 bytes; the signature is verified with `openssl`
+   ([docs/api.md](api.md) explains each line):
+
+```console
+$ printf 'one' > one.bin
+$ digest=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1)
+$ sig=$(busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 Sign suuuay ana 4161 0 0 32 $digest)
+$ echo "$sig" | cut -d' ' -f1,2
+ay 64
+$ set -- $sig; shift 2
+$ printf 'asn1=SEQUENCE:s\n[s]\nr=INTEGER:0x%s\ns=INTEGER:0x%s\n' "$(printf '%02x' "${@:1:32}")" "$(printf '%02x' "${@:33:32}")" > sign.cnf
+$ openssl asn1parse -genconf sign.cnf -noout -out sign.der
+$ openssl dgst -sha256 -verify pub.pem -signature sign.der one.bin
+Verified OK
+```
+
+6. `SignBatch` of three hashes with the title `Contrato Peñíscola.pdf` ([docs/api.md](api.md)). One dialog appears for the three signatures
+   (a person's): read in it the count, which must be 3, and the title, which is the program's words and not Custodio's, and write both in
+   the form. Approve. The reply holds three signatures and each is verified:
+
+```console
+$ printf 'two' > two.bin; printf 'three' > three.bin
+$ d1=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1); d2=$(openssl dgst -sha256 -binary two.bin | od -An -v -tu1); d3=$(openssl dgst -sha256 -binary three.bin | od -An -v -tu1)
+$ reply=$(busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SignBatch suuuaays ana 4161 0 0 3 32 $d1 32 $d2 32 $d3 'Contrato Peñíscola.pdf')
+$ echo "$reply" | cut -d' ' -f1,2
+aay 3
+$ set -- $reply; shift 2
+$ for n in 1 2 3; do shift; printf 'asn1=SEQUENCE:s\n[s]\nr=INTEGER:0x%s\ns=INTEGER:0x%s\n' "$(printf '%02x' "${@:1:32}")" "$(printf '%02x' "${@:33:32}")" > sig$n.cnf; openssl asn1parse -genconf sig$n.cnf -noout -out sig$n.der; shift 64; done
+$ for pair in 1:one 2:two 3:three; do openssl dgst -sha256 -verify pub.pem -signature sig${pair%%:*}.der ${pair##*:}.bin; done
+Verified OK
+Verified OK
+Verified OK
+```
+
+7. The same two calls with `gdbus`, if that is the client you have (a person's: this block is checked only for its syntax and its link,
+   [docs/api.md](api.md)). The hash is the `$digest` of step 5, as a list of bytes:
+
+```text
+gdbus call --system --dest com.rfirma.Custodio1 --object-path /com/rfirma/Custodio1 --method com.rfirma.Custodio1.Sign ana 4161 0 0 "[$(echo $digest | tr ' ' ',')]"
+```
+
+   Write the versions in the form (`busctl --version` or `gdbus` from `gio`, `firefox --version`, `pkaction --version`, `gnome-shell --version`).
+
+## 35. M9 acceptance 15: Bazzite, KDE Plasma, the Flatpak Firefox
+
+As section 34, on Bazzite with KDE Plasma and the Flathub Firefox (it ships with the image), **no Custodio installed**. The dialog names the
+Flatpak app by its app-id, `org.mozilla.firefox`, which is what you write in the form for the program of the Firefox dialog. What the script
+runs and what is a person's is as in section 34.
+
+1. Layer the package and reboot ([docs/install.md](install.md), Bazzite):
+
+```console
+$ sudo rpm-ostree install ./custodio-0.11.0-1.x86_64.rpm
+$ sudo systemctl reboot
+```
+
+2. After the reboot import a certificate as in step 2 of section 34 (a person's):
+
+```console
+$ custodio import --id ana ana.p12
+warn  ana  ecdsa-p256  encrypted-host
+      Root, and anyone with a copy of /var/lib, can use this key.
+      Delete the original: shred -u ana.p12
+      Restart Firefox, and any program using Custodio, to see the key.
+```
+
+3. Close Firefox completely and run `custodio setup browsers enable` as in step 4 of section 31. Open https://client.badssl.com/ in the
+   Flatpak Firefox (a person's) and approve the dialog: the page turns green. Read the program in the dialog (`org.mozilla.firefox`) and the key.
+4. Do steps 4 to 7 of section 34 on this machine, with `busctl` (on KDE the dialog is Plasma's, and what it names may differ: write what you
+   read). The dialog of the batch shows the count 3 and the title. Write the versions in the form (`rpm-ostree status` for the image,
+   `plasmashell --version`, `flatpak info org.mozilla.firefox`, `flatpak --version`, `pkaction --version`).
+
+## 36. M9 acceptance 16: the 15s policy at client.badssl.com
+
+With the key `ana` of section 34 and the Firefox of that section. Nothing is remembered until you choose it. Set the policy (a person's:
+approve the polkit dialog; the command says what it costs):
+
+```console
+$ custodio confirm ana 15s
+For 15 seconds after you approve one signature, a compromised program, or any code in the same process, can sign anything with this key, unseen.
+A Flatpak's processes share that approval.
+A polkit rule added meanwhile applies only from the next dialog.
+ok    ana  approval remembered for 15 seconds
+```
+
+1. Close Firefox completely and open https://client.badssl.com/ (a person's). Count the dialogs: **one**, if the page loads within 15 seconds
+   (a page may make several connections; the first approval covers the signatures of the next 15 seconds or 6 signatures). Write the number.
+2. Wait more than 15 seconds and reload the page (a person's). A **second** dialog must appear. Write the total number of dialogs.
+3. Count the journal entries of `Sign` made without asking, and all those of `Sign`. The numbers below are those of the test fixture; yours are
+   what you write in the form (a person's: the real journal):
+
+```console
+$ journalctl -b -o json _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign | wc -l
+4
+$ journalctl -b -o json _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign CUSTODIO_REMEMBERED=yes | wc -l
+2
+```
+
+   The entries made without asking are the second number; the first minus the second are the ones that were asked. The dialogs you
+   counted must match the entries that were asked ([docs/audit.md](audit.md#remembered-approval)).
+4. Return the key to `always`:
+
+```console
+$ custodio confirm ana always
+ok    ana  asks every time
+$ custodio list | grep '^ana '
+ana  ecdsa-p256  encrypted-host  always  custodio test p256  2126-10-03
+```
+
+   The line of your key shows `always` in the fourth column; the rest is your key's.
+
+5. Reload the page again, several times (a person's): **every** signature must ask again. Write what you saw.
+
+## 37. M9 acceptance 17: the documents against the specification
+
+A person reads [docs/threat-model.md](threat-model.md), [docs/api.md](api.md), [docs/audit.md](audit.md) and the reworded rules in
+`CLAUDE.md` against the threat model of the M9 specification, and writes in the form of section 38 each place where an item is missing,
+wrong or contradicted by another document, with the file and the line. Nothing is run here.
+
+```text
+Items to find: every signature asks polkit, a SignBatch once for its closed list of hashes; the only remembered approval is that of a key whose owner
+chose 15s, 15 seconds or 6 signatures, for the same process, key and method Sign, ended by a restart; the remembered approval is not for SignBatch,
+import, deletion or replacement; the dialog of a batch shows the count and the title as the program's words, never as Custodio's; the journal marks
+a signature made without asking (CUSTODIO_REMEMBERED=yes) and a batch has its own operation and count; a change of policy is an entry; filter by the
+service's uid, since any process can write the same fields; `15s` is the owner's risk and what it exposes is said; no rule says "never cache an
+authorization" without its one exception; no sentence contradicts another document.
+```
+
+## 38. M9 result form
+
+One copy per machine (Fedora 44 GNOME for section 34, Bazzite KDE for section 35; the numbers of section 36 on either). OS or image
+(`cat /etc/os-release`, `rpm-ostree status` on Bazzite) ________ Desktop and its version ________ Firefox (version; on Bazzite
+`flatpak info org.mozilla.firefox`) ________ Flatpak (Bazzite, `flatpak --version`) ________ polkit (`pkaction --version`) ________
+Custodio package (`rpm -q custodio`) ________ D-Bus client (`busctl --version`, or the `gdbus` version) ________
+
+| Step | Pass / fail | The line on the screen that shows it |
+|---|---|---|
+| 34.1 / 35.1 install | | |
+| 34.2 / 35.2 import | | |
+| 34.3 / 35.3 Firefox signs in at client.badssl.com; program and key read in the dialog | | |
+| 34.5 `Sign`: program and key read in the dialog; `Verified OK` | | |
+| 34.6 `SignBatch`: count 3 and the title read in the dialog; three `Verified OK` | | |
+| 34.7 `gdbus` variant, if used | | |
+| 35.4 steps 4 to 7 of section 34 on KDE | | |
+| 36 one dialog on a load within 15 s | | |
+| 36 a reload after 15 s asks again | | |
+| 36 number of dialogs | | |
+| 36 number of journal entries made without asking (`CUSTODIO_REMEMBERED=yes`) | | |
+| 36 after `confirm ana always`, every signature asks again | | |
+| 37 documents against the specification | | |
 
 Every place the documents were not enough (file, step, what you needed and did not find):
 

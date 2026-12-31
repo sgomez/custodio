@@ -220,3 +220,12 @@ with an empty context.
 - Fixed: `docs/install.md` link to `threat-model-browsers.md#the-registration-command`; `scripts/test-docs-install.sh` now runs `docs_check.py links` on the document (checked red with the old anchor, green with the new one).
 - Passed: `just quick`, `scripts/test-docs-install.sh`.
 - Next: the loop runs the verify.
+
+### 2026-12-31 — F244 — attempt 1
+- Step 1: `busctl --version` systemd 257 (257.13-1~deb13u1); `gdbus` not installed (the variant is a `text` block checked with `bash -n` and the page's links); `openssl` is in the dev container. `SignBatch` example of `docs/api.md` has two hashes; the page builds a third the same way (`openssl dgst -sha256 -binary three.bin | od -An -v -tu1`).
+- Done: sections 34 to 38 of `docs/manual-acceptance.md` and the title line; `scripts/test-docs-manual-m9.sh` (+ `scripts/lib/docs_m9_import.md`, the import that section 36 starts from), registered in the justfile list. It runs the console blocks of 34–36 on three fixtures at once (real `custodio-cli` and the test server on a private bus, stand-ins for `sudo`, `dnf`, `rpm-ostree`, `systemctl`, `busctl --system`, `id`, `journalctl` on F243's fixture journal). Signatures are random (ECDSA): their bytes are never compared; `openssl` verifies them against the key derived from the .p12 and the script's own messages (one, two, three), and not against another message. The journal counts are compared with a count the script makes from the fixture entries. Sections 34–36 must have a console block; 37 has none by design.
+- Amendment (committed alone): the Flatpak app-id journal fixture dropped from the evidence of acceptance 15, no console block of 35 queries the journal (evaluator note 4).
+- Section 35 shows install, reboot, import and refers to steps of 31 and 34 for `enable` and for the D-Bus calls (the commands are run in 34, not repeated). Section 36's person rows (one dialog within 15 s, a reload after 15 s asks again) are in the printed list and in form 38.
+- M8 cut needed no change (its sections are bounded to the next number). Time: `test-docs-manual-m9.sh` 3 s wall with the 10 controls (builds cached); M7 and M8 pass.
+- Passed on this tree: `just quick`, `test-docs-manual-m9`, `test-docs-manual-m8`, `test-docs-manual-m7`.
+- Next: the loop runs the verify.

@@ -177,6 +177,7 @@ test-scripts:
     scripts/test-docs-guide.sh
     scripts/test-docs-manual-m7.sh
     scripts/test-docs-manual-m8.sh
+    scripts/test-docs-manual-m9.sh
     scripts/test-docs-m9.sh
     scripts/test-docs-install.sh
     scripts/test-docs-readme.sh
