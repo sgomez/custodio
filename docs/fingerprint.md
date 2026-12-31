@@ -1,6 +1,6 @@
 # Fingerprint for polkit dialogs
 
-Custodio asks polkit before every signature. `custodio setup fingerprint` lets a finger answer those dialogs. The commands below are run
+Custodio asks polkit before every signature, except within the approval of a key you set to `15s`. `custodio setup fingerprint` lets a finger answer those dialogs. The commands below are run
 by `scripts/test-docs-fingerprint.sh` as written, on a fixture system with a fake fprintd; the lines under each command are what it
 prints.
 

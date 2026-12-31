@@ -268,7 +268,14 @@ The order is fixed, as for `KeyPolicy`: (1) the arguments (`InvalidArgs`); (2) t
 Every change, and every change to `15s` that polkit denied or could not decide, leaves one `change_policy` journal entry
 with the old and the new policy (see `docs/audit.md`). The entry is submitted before the policy is stored: if it cannot be
 submitted the call fails as `AuditUnavailable` and the policy is as it was. Changes and deletes of one key run one at a
-time. A key set to `15s` signs as before in this version: every `Sign` still asks.
+time.
+
+**What `15s` allows.** After polkit approves a `Sign` with the key and it signs, the same process can `Sign` again with that
+key without a dialog, for 15 seconds from the approval or 6 signatures in all, whichever ends first; failed attempts count.
+Nothing else is covered: another process, another key and every other method ask. It also ends when the process exits, the key
+is deleted, its certificate replaced or its policy changed, or the service restarts. During that time a compromised program, or
+any code in the same process, can sign anything with the key unseen; for a flatpak the process is its `xdg-dbus-proxy`, shared
+by the whole sandbox. See the [threat model](threat-model.md#the-15s-policy).
 
 - in `id`: `s`
 - in `policy`: `s`
@@ -279,7 +286,8 @@ time. A key set to `15s` signs as before in this version: every `Sign` still ask
 
 Signs `data` with the caller's key `id`, after polkit approves this one call. The key is looked up among the
 caller's keys first: a missing id and another user's id both fail as `NoSuchKey`, with no polkit call. Every call
-that finds the key asks polkit; nothing is cached.
+that finds the key asks polkit, except one within the remembered approval of a `15s` key (see `SetKeyPolicy`). A `Sign`
+that arrives while the dialog of the same process and `15s` key is open waits for its answer instead of showing another.
 
 - in `id`: `s`
 - in `mechanism`: `u`
@@ -375,7 +383,7 @@ Confined browsers (snaps) cannot reach the system bus, so `custodiod` also serve
 systemd (`/run/snap.firefox/custodio.sock` for Firefox). The peer connects with a peer-to-peer D-Bus connection (no bus,
 no `Hello`), authenticates with `ANONYMOUS` and calls the same object path and interface (`com.rfirma.Custodio1`) as
 on the bus. The key owner is always the uid the kernel reports for the connection, never a value in the handshake or an
-argument. `Sign` asks polkit about the peer's process on every call.
+argument. `Sign` asks polkit about the peer's process, with the same exception for a `15s` key as on the bus.
 
 Which transport a client uses is decided by one variable. The PKCS#11 module, when `SNAP_INSTANCE_NAME` is set (even
 empty), connects to `/run/snap.$SNAP_INSTANCE_NAME/custodio.sock` and never touches the bus; unset, it uses the bus. An
@@ -432,23 +440,26 @@ otherwise, the call changed nothing.
 
 ## Polkit actions
 
-Every call that changes a key or signs asks polkit once, and asks again on the next call: nothing is cached. The
+Every call that changes a key or signs asks polkit once, and asks again on the next call. Two do not ask: a `Sign` within the
+remembered approval of a `15s` key, and a change of policy to `always`. Nothing else is remembered. The
 question is asked with interaction allowed, so the person's polkit agent shows an authentication dialog (`auth_self`:
-the person proves who they are; no administrator is needed). `ListKeys` asks nothing and shows no dialog. A call that
+the person proves who they are; no administrator is needed). The read-only methods ask nothing and show no dialog. A call that
 fails on its arguments or on an unknown key id fails before polkit is asked, so it shows no dialog either.
 
-| Method | Action | Dialog |
-|---|---|---|
-| `ListKeys` | none | no dialog |
-| `ImportP12` | `com.rfirma.custodio.import-certificate` | dialog on every call |
-| `DeleteKey` | `com.rfirma.custodio.delete-certificate` | dialog on every call |
-| `ReplaceCertificate` | `com.rfirma.custodio.replace-certificate` | dialog on every call |
-| `KeyPolicy` | none | no dialog |
-| `SetKeyPolicy` | `com.rfirma.custodio.change-policy` | dialog on every change to `15s`; none to `always` |
-| `Sign` | `com.rfirma.custodio.sign` | dialog on every call |
-| `SignBatch` | `com.rfirma.custodio.sign-batch` | one dialog on every call, for the whole list |
+| Method | Action | Dialog | It names |
+|---|---|---|---|
+| `ListKeys`, `KeyPolicy`, `StateStorage`, `StateStorageReason` | none | no dialog | |
+| `ImportP12` | `com.rfirma.custodio.import-certificate` | dialog on every call | the program |
+| `DeleteKey` | `com.rfirma.custodio.delete-certificate` | dialog on every call | the program and the key |
+| `ReplaceCertificate` | `com.rfirma.custodio.replace-certificate` | dialog on every call | the program and the key |
+| `SetKeyPolicy` | `com.rfirma.custodio.change-policy` | dialog on every change to `15s`; none to `always` | the program, the key and what `15s` allows |
+| `Sign` | `com.rfirma.custodio.sign` | dialog on every call, except within the remembered approval of a `15s` key | the program and the key; for a `15s` key, that the approval lasts 15 seconds |
+| `SignBatch` | `com.rfirma.custodio.sign-batch` | one dialog on every call, for the whole list | the program, the key, the number of signatures and the title, as the program's words |
 
-- action `com.rfirma.custodio.sign`: asked on every `Sign`, `auth_self`, never kept.
+The program is a hint, not proof: a native process chooses its own name and a flatpak app-id can be imitated. One that cannot
+be identified is shown as unknown, and the request goes on the same.
+
+- action `com.rfirma.custodio.sign`: asked on every `Sign` not covered by a remembered approval, `auth_self`, never kept by polkit.
 - action `com.rfirma.custodio.sign-batch`: asked once on every `SignBatch`, for the whole list, `auth_self`, never kept.
 - action `com.rfirma.custodio.import-certificate`: for importing a certificate, `auth_self`, never kept.
 - action `com.rfirma.custodio.delete-certificate`: for deleting a certificate, `auth_self`, never kept.
@@ -464,7 +475,7 @@ Every key belongs to the uid the bus reports for the calling connection. No meth
 so a client cannot name one. Consequences for a client:
 
 - `ListKeys` shows the caller's keys only. Another user's key is neither listed nor reachable.
-- Another user's id is `NoSuchKey` for `Sign`, `DeleteKey` and `ReplaceCertificate`, exactly like an id that does not
+- Another user's id is `NoSuchKey` for every method that takes the id of a stored key, exactly like an id that does not
   exist, so a client learns nothing about other users' ids. Two users may use the same id; `KeyIdTaken` is only for the
   caller's own ids.
 - Two programs of one user share the user's keys. A key is not tied to the program that imported it.
@@ -473,10 +484,11 @@ so a client cannot name one. Consequences for a client:
 
 ## What is journalled
 
-Each of `sign`, `sign_batch`, `import`, `delete` and `replace_certificate` leaves an entry in the systemd journal, written by the
+Each of `sign`, `sign_batch`, `import`, `delete`, `replace_certificate` and `change_policy` leaves an entry in the systemd journal, written by the
 service before it replies, so the person who runs the machine can see what was done with their keys. An entry names
 the user and process of the caller (`CUSTODIO_UID`, `CUSTODIO_PID`), the key id (`CUSTODIO_KEY_ID`), the operation,
-and the outcome, and never holds a key, a password or the data signed. It also records, in `CUSTODIO_APP_ID_STATE` and
+and the outcome, and never holds a key, a password or the data signed. A signature made without asking has
+`CUSTODIO_REMEMBERED=yes`. An entry also records, in `CUSTODIO_APP_ID_STATE` and
 `CUSTODIO_APP_ID`, the flatpak app-id of the caller when the service could read one. The app-id is a record to search
 by: it is not authenticated, and it never changes what the service allows. For a flatpak caller `CUSTODIO_PID` is the
 pid of the proxy. If an entry cannot be written the call fails as `AuditUnavailable` and changes nothing. The fields,
@@ -511,7 +523,7 @@ What each protects against, and from whom:
 
 - **`tpm`** protects against copying. Nobody can take the key off the machine, not even root: a backup, a copy of
   the disk or of `/var/lib` carries a blob the TPM of another machine cannot load. It does not stop root, or any
-  code running as the service, from asking the TPM to sign while the machine runs; polkit approves each signature.
+  code running as the service, from asking the TPM to sign while the machine runs; polkit is what stands before a signature.
   Clearing or replacing the TPM destroys the key (`KeyLost` at `Sign`); keep the `.p12` to import it again.
 - **`encrypted-tpm`** protects against a copy of the files. The key is decrypted in the service's memory to sign, so
   root, while the machine runs, can take it. A backup or a copy of the disk alone cannot be decrypted without

@@ -307,7 +307,7 @@ running, D-Bus activation starts the new one at the next call.
 
 A signature that is waiting for polkit at that moment fails closed: the restart ends the request, the caller
 gets an error, and nothing is signed. A signature never succeeds without its journal entry. Ask again after the
-upgrade; the authorization of the earlier request is not kept, because every `Sign` and every `SignBatch` calls polkit, and
+upgrade; the authorization of the earlier request is not kept, because polkit's answer is never kept, and
 the remembered approval of a `15s` key lives only in the service's memory, so a restart ends it.
 
 ### Going back to 0.10.0

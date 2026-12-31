@@ -60,7 +60,7 @@ to that caller it looks exactly like a key that does not exist.
   state directory or the key files, and the maintainer scripts, which run as root, do not read, copy or log key material.
 - **The Firefox snap socket** ([browser routes](threat-model-browsers.md#the-firefox-snap-socket)): a peer that is not the Firefox snap, a call beyond listing and signing, a socket
   replaced by the snap, and a peer that exhausts the service.
-- **The Flatpak Firefox** ([browser routes](threat-model-browsers.md#the-flatpak-firefox)): every signature, import, deletion and replacement asks polkit about the process the bus pins, the app's
+- **The Flatpak Firefox** ([browser routes](threat-model-browsers.md#the-flatpak-firefox)): every request that asks polkit asks about the process the bus pins, the app's
   `xdg-dbus-proxy`; the app-id is a record, never an authorization. One permission, one app, one user. `disable` restores what `enable`
   changed. Failure is closed.
 - **The registration command** ([browser routes](threat-model-browsers.md#the-registration-command)): it writes only to the user's files named there.
@@ -163,9 +163,9 @@ Custodio does not defend against:
 - **Debian 13 and Alma 10 with a finger.** The runs with a virtual fingerprint sensor were made on Ubuntu 26.04, Fedora 44, Bazzite and
   Omarchy ([report](reports/polkit-fingerprint.md)), not on them; where their polkit keeps its PAM file was not checked. On them `enable`
   proceeds only when the vendor file is at `/usr/lib/pam.d/polkit-1` and there is no `/etc/pam.d/polkit-1`, and refuses otherwise.
-- **That the Flatpak Firefox reaches no more than the snap.** It reaches every method (`ImportP12`, `ListKeys`, `DeleteKey`,
-  `ReplaceCertificate`, `Sign`), each behind its own polkit dialog except `ListKeys`; the snap socket offers list and
-  sign only. A compromised Firefox can read your keys' ids and certificates unseen, and ask to delete a key, lost if you approve.
+- **That the Flatpak Firefox reaches no more than the snap.** It reaches every method, `SignBatch` and `SetKeyPolicy` too. Only the
+  read-only ones, a change to `always` and a `Sign` under a remembered approval show no dialog; the snap socket offers list
+  and sign only. A compromised Firefox can read your keys' ids and certificates unseen, and ask to delete a key, lost if you approve.
   Narrowing it would mean deciding on the app-id; any native program of yours reaches every method.
 - **That the dialog or the journal names Firefox.** The dialog names the Flatpak app by its app-id, a hint read from a
   cgroup scope name; the journal has the pid of `xdg-dbus-proxy`, and `org.mozilla.firefox` as the record

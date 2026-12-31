@@ -16,8 +16,8 @@ label, once per connection, and serves the connection only if all three exist an
 profile of the `firefox` snap in enforce mode. An unconfined process, a process of another snap, a stacked label
 (`snap.firefox.firefox//&unconfined`, which is what a user's process gets by entering the profile with `aa-exec`), a child
 profile, an SELinux context, a peer with a uid that does not map to the real one: refused before any call, whatever the uid, root
-included. The socket offers `ListKeys` and `Sign` only; import, delete and certificate replacement fail as unknown methods and ask
-nothing. Every signature asks polkit about the peer itself, pinned by its pidfd, and nothing the peer sends (a pid, uid, label or
+included. The socket offers `ListKeys` and `Sign` only; every other method fails as unknown and asks nothing. Polkit is
+asked about the peer itself, pinned by its pidfd, at every signature outside the remembered approval of a `15s` key, and nothing the peer sends (a pid, uid, label or
 name) is trusted. Connections, message size and handshake time are bounded, so a peer cannot stop the service from serving the
 bus or other peers.
 
@@ -36,7 +36,7 @@ service shows no error; the end-to-end test on Ubuntu 26.04 detects the day it c
 Thunderbird and a parallel instance (`firefox_x`) see no slot. The Flatpak Firefox has its own route, below.
 
 **What stays true even with the socket working.** A compromised Firefox snap can list your keys unasked and request
-signatures; each signature shows a polkit dialog, as on the bus, and if you approve one without reading it you have authorized the snap.
+signatures; each shows a polkit dialog, except within the remembered approval of a `15s` key, as on the bus, and if you approve one without reading it you have authorized the snap.
 The module copy in the snap is code in your home that the browser loads as you, so its integrity rests on your account: a hostile process
 of your uid can replace it (out of scope above). The socket exposes no more than the bus does to a caller with your uid.
 

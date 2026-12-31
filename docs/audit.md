@@ -1,12 +1,13 @@
 # Audit entries
 
-`custodiod` writes one journal entry for every request to sign, import a key, delete a key or replace a
-certificate that reaches authorization, whatever the result; `CUSTODIO_OPERATION` says which
-(`sign`, `import`, `delete` or `replace_certificate`). At start-up it also writes one entry for every key of the
+`custodiod` writes one journal entry for every request to sign, sign a batch, import a key, delete a key, replace a
+certificate or change a key's policy that reaches authorization, whatever the result, and for every signature made under a
+remembered approval and every change of policy to `always`, which ask nothing; `CUSTODIO_OPERATION` says which
+(`sign`, `sign_batch`, `import`, `delete`, `replace_certificate` or `change_policy`). At start-up it also writes one entry for every key of the
 earlier storage format that it removes (`purge`, see "purge" below). A request refused before that leaves no entry: invalid arguments, and a key id the caller does not have
 (missing, or another user's: `NoSuchKey`, no polkit call), and, for an import, an id the caller already has
 (`KeyIdTaken`, no polkit call). A request whose caller the bus cannot name gets an
-entry without uid and pid. This page
+entry without uid and pid, except `sign_batch` and `change_policy`, which leave none. This page
 is the interface administrators can rely on when they search, alert on or forward these entries.
 
 ## Compatibility rule
@@ -68,7 +69,7 @@ journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) MESSAGE_ID=a99e
 | `SYSLOG_IDENTIFIER` | `custodiod` | always |
 | `CUSTODIO_UID` | User id of the calling process, decimal, as the bus reported it | absent when the bus named no caller; absent from `purge` entries, which have no caller |
 | `CUSTODIO_PID` | Process id of the calling process, decimal | omitted when the bus named no caller; omitted from `purge` entries |
-| `CUSTODIO_OWNER_UID` | User id that owned the purged key, decimal | `purge` entries only; absent for a key of the M0–M2 layout, which had no owner |
+| `CUSTODIO_OWNER_UID` | User id that owned the purged key, decimal | `purge` entries, absent for a key of the M0–M2 layout, which had no owner; and the entry of a key policy that could not be used, where it is the owner of that key |
 | `CUSTODIO_KEY_ID` | Id of the key that was asked for | always |
 | `CUSTODIO_OPERATION` | What was asked: `sign`, `sign_batch`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge` (not asked: done at start-up) | always |
 | `CUSTODIO_OUTCOME` | Result, one of the values of the operation below | always |
@@ -129,7 +130,7 @@ caller and Firefox only as a record. The journal fields say:
 
 Search for the app's calls with `journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_APP_ID=org.mozilla.firefox`.
 An entry with the state `none` or `undetermined` for a call you made from the Flatpak means the app-id could not be read: the call still
-asked polkit, and only the record is missing. The Flatpak can call all five methods; `ListKeys` asks nothing and leaves no entry, the other four each have their own.
+asked polkit, and only the record is missing. The Flatpak can call every method; the read-only ones (`ListKeys`, `KeyPolicy`, `StateStorage`, `StateStorageReason`) ask nothing and leave no entry, the others each have their own.
 
 ## Transport
 
@@ -191,7 +192,7 @@ journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERAT
 |---|---|---|
 | `signed` | 6 | Authorized and every signature was made |
 | `denied` | 5 | polkit denied the request; nothing was signed |
-| `authorization_unavailable` | 4 | polkit could not decide, or the caller was unknown; nothing was signed |
+| `authorization_unavailable` | 4 | polkit could not decide; nothing was signed |
 | `signing_failed` | 3 | Authorized, but a signature failed; the batch returned none. `CUSTODIO_CAUSE` says why as for `sign` |
 
 ### import
@@ -401,6 +402,14 @@ Purge:
 key of the earlier format purged: owner uid 1000 key my-key
 ```
 
+Change policy:
+
+```text
+key policy changed: uid 1000 pid 4242 key my-key
+key policy change denied: uid 1000 pid 4242 key my-key
+key policy change authorization unavailable, nothing changed: uid 1000 pid 4242 key my-key
+```
+
 Replace certificate:
 
 ```text
@@ -430,10 +439,11 @@ All signing entries of the service:
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) MESSAGE_ID=29c3d30e6c4242406c6db3f120d36401
 ```
 
-By operation (`sign`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge`):
+By operation (`sign`, `sign_batch`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge`):
 
 ```sh
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign_batch
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=import
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=delete
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=replace_certificate
@@ -514,7 +524,7 @@ journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERAT
 ## Remembered approval
 
 A key whose policy is `15s` is signed again without asking by the same process, for 15 s from the approval or 6
-signatures (see the spec). The approving signature is an ordinary `signed` entry. Each signature made without asking is a
+signatures in all, whichever ends first ([docs/api.md](api.md#method-setkeypolicy) says what else ends it). The approving signature is an ordinary `signed` entry. Each signature made without asking is a
 `sign` entry like any other (outcome `signed`, or `signing_failed` if the signature fails) with `CUSTODIO_REMEMBERED=yes`.
 An entry without the field was asked for. The entry is recorded before the signature is returned; if it cannot be, the
 call fails with `AuditUnavailable` and the attempt still counts.
