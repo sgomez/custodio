@@ -241,3 +241,6 @@ with an empty context.
 - Passed on 2314240 (no fix needed): `just quick` (stamp), `just check` 2 m 52 s, `just api-contract`, `just fuzz-smoke` 65 s (the recipe's `expected` names 20 targets; `cargo fuzz list` reports 1 + 12 + 7 = 20 in the three `fuzz/` dirs, so the contract's "19" was a miscount), `just memory-safety` 81 s.
 - Passed on the same tree (no fix): `just package-gates` 3 m 06 s; `just coverage-gate` 3 m 03 s, worst CRAP 30.0 at threshold 30 (1607 functions). No gate config or threshold file changed since 2314240.
 - `just e2e` (whole, 6 runs at once) passed: wall 239 s (4 m 06 s); per-target times in `target/e2e/timings.tsv`, all within `budgets.tsv`; 217 cases accounted for.
+- `just e2e-vm full` passed: 6 m 39 s wall (budget 700 s); `vm-batch-time` ok: bt-rsa 0.714 s, bt-ec 0.703 s for 8 signatures each, bound 5 s. `just e2e-vm lacking` passed: 2 m 36 s (budget 500 s); `vm-batch-time` skipped by `skip.list`.
+- No fix was needed, so no lock, seam, package file or document changed after 2314240 except this file and the contract ticks; the passes above stand for the final commit. Fixes: none.
+- Next: the loop runs the verify.
