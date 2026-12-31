@@ -145,6 +145,7 @@ fi
 [ "$(install_cmd e2e/targets/fedora44/install.sh)" = "dnf install" ] || { echo "install_cmd fedora44" >&2; exit 1; }
 
 check "$DOC" "$README" || { echo "test-docs-install: the document fails its checks" >&2; exit 1; }
+python3 -I scripts/lib/docs_check.py links "$DOC" || { echo "test-docs-install: a link of the document is broken" >&2; exit 1; }
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

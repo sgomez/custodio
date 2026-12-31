@@ -215,3 +215,8 @@ with an empty context.
 - The verify's `just quick` timed out on `custodio-it::delete options_are_usage_errors_before_any_question` (180 s, a dbus monitor line in stderr; host load). Not F243 code: it passes in 0.8 s three times alone. No change made.
 - Passed on this tree: `just quick`, `test-docs-m9`, `test-docs-threat-model`, `test-docs-api`, `test-e2e-catalog`, `test-docs-readme`, `test-docs-release-notes` (v0.11.0), `cargo test -p custodio-cli --test help`.
 - Next: the loop runs the verify.
+
+### 2026-12-31 — F243 — attempt 3 (findings fix)
+- Fixed: `docs/install.md` link to `threat-model-browsers.md#the-registration-command`; `scripts/test-docs-install.sh` now runs `docs_check.py links` on the document (checked red with the old anchor, green with the new one).
+- Passed: `just quick`, `scripts/test-docs-install.sh`.
+- Next: the loop runs the verify.

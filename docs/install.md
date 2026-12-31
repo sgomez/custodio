@@ -227,7 +227,7 @@ It finds the profiles of Firefox, of its derivatives, of the Firefox snap and of
 cannot read `/usr/lib`, so the command places a copy of the module in the snap's own directory and registers the copy.
 Run it again whenever you like: what is already registered stays as it is. A profile that a running browser holds is
 skipped: its line is `FAIL`, with the fix under it, and the command exits with an error. Do this once for each user, and again for a new profile.
-The [threat model](threat-model.md#the-registration-command) says what the command touches. Run `custodio setup browsers disable` before
+The [threat model](threat-model-browsers.md#the-registration-command) says what the command touches. Run `custodio setup browsers disable` before
 you uninstall the package ([Removing and purging](#removing-and-purging)).
 
 Do not load the module through Firefox's "Browse" button in the device manager: the button goes through the document
