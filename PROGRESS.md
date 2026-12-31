@@ -210,3 +210,8 @@ with an empty context.
 - Time: `test-docs-m9.sh` 3 s wall (the builds are cached). `just quick` failed once on a test (377 not run) and passed on the rerun and again unchanged: not reproduced.
 - Passed on this tree: `just quick`, `test-docs-m9`, `test-docs-threat-model`, `test-docs-api`, `test-e2e-catalog`, `test-docs-readme`, `test-docs-release-notes` (v0.11.0), `test-docs-install`, `cargo test -p custodio-cli --test help`.
 - Next: the loop runs the verify.
+
+### 2026-12-31 — F243 — attempt 2 (verify failed in `just quick`)
+- The verify's `just quick` timed out on `custodio-it::delete options_are_usage_errors_before_any_question` (180 s, a dbus monitor line in stderr; host load). Not F243 code: it passes in 0.8 s three times alone. No change made.
+- Passed on this tree: `just quick`, `test-docs-m9`, `test-docs-threat-model`, `test-docs-api`, `test-e2e-catalog`, `test-docs-readme`, `test-docs-release-notes` (v0.11.0), `cargo test -p custodio-cli --test help`.
+- Next: the loop runs the verify.
