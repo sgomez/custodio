@@ -57,8 +57,8 @@ Everything in this repository is in English: code, comments, docs, commit messag
   judge that a gate relies on gets one negative control.
 - Key material and passwords live in `secrecy` / `zeroize` types and never reach `Debug`, logs or
   error messages.
-- Every `Sign` and every `SignBatch` calls polkit; one approval of a `SignBatch` covers its closed list. Never cache an
-  authorization, except the remembered approval of a key whose owner chose `15s`, within the limits of `SPEC.md` (M9,
+- Every `Sign` and every `SignBatch` calls polkit, except a `Sign` within a remembered approval of a `15s` key; one
+  approval of a `SignBatch` covers its closed list. Never cache an authorization, except the remembered approval of a key whose owner chose `15s`, within the limits of `SPEC.md` (M9,
   Design 5).
 - When `SPEC.md` does not decide something, choose the more conservative option. Record it in
   `docs/decisions.md` (packaging: `docs/decisions/packaging.md`) only if a later session could undo

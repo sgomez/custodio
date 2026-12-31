@@ -258,5 +258,5 @@ with an empty context.
 
 ### 2026-12-31 — F248 — manual acceptance
 - Done: an agent read the threat model, API, audit page and `CLAUDE.md` rules against `SPEC.md` and corrected the documents; differences and form in `docs/findings/F248.md`. No VM: section 37 runs nothing.
-- Not done / known issues: two wording points left to a person (`CLAUDE.md` 60, `.claude/agents/evaluator.md` 92); a person has not reviewed the corrections yet.
+- Not done / known issues: a person has not reviewed the corrections yet (the wording of `CLAUDE.md` 60 and `.claude/agents/evaluator.md` 92 was approved by one).
 - Next session should: nothing here; a person runs `just milestone pass F248`.

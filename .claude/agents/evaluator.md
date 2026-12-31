@@ -89,7 +89,8 @@ Reply: first line exactly `APPROVED` or `REVISE`, then up to 20 lines of what to
      be waited on, a test at a slower level (e2e, a container, a package) for what a unit test or
      a script test with a stub would catch, an e2e case in `e2e/cases.list` (every target) whose
      outcome does not depend on the distribution (SPEC, end-to-end scope).
-   - The security invariants hold: every signature asks polkit, no `_keep`, key material and
+   - The security invariants hold: every `Sign` and every `SignBatch` asks polkit, except a `Sign` within a
+     remembered approval of a `15s` key (`SPEC.md`, M9, Design 5), no `_keep`, key material and
      passwords never reach `Debug`, logs or errors, `unsafe` only in the PKCS#11 FFI layer.
    - New or changed entries in `docs/decisions.md` follow the rules at the top of that file; an
      entry that only describes what was built belongs in the commit instead.
