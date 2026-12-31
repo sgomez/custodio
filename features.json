@@ -149,7 +149,7 @@
         "F240"
       ],
       "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^sign_batch_audit::/)' && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^api_contract::/) and test(/batch/)' && just api-contract && scripts/test-docs-api.sh && scripts/test-e2e-catalog.sh && just mutants-diff F241",
-      "passes": false
+      "passes": true
     },
     {
       "id": "F242",
