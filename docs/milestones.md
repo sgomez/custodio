@@ -148,17 +148,15 @@ such as Bazzite every browser is a Flatpak. Route proven by hand on Bazzite and 
 - The sandbox reaches every method of the service, each behind polkit; the documents say so.
 - Acceptance by hand on Bazzite and Fedora 44.
 
-## M9 — A dialog that says who asks, and signing in batches
+## M9 — A dialog that says who asks, and signing in batches (done)
 
-The dialog is a fixed text: not who asks, with which key, nor for what (seen in F225, GNOME). And a client that signs
-several documents shows one dialog for each. Scope in `IDEA.md` until the spec is approved.
+The dialog was a fixed text: not who asks, with which key, nor for what (seen in F225, GNOME). And a client that signs
+several documents showed one dialog for each. Scope and acceptance in `docs/milestones/M9/SPEC.md`; released as v0.11.0.
 
 - The dialog names the calling program, as a hint and not as proof, and the key.
 - `SignBatch` (issue #71): a closed list of hashes with one approval; the dialog says how many.
 - An optional title from the client in a batch, shown as the client's word.
 - A confirmation policy per key: `always` (default) or `15s`, which remembers an approval for the same process and key.
-- To verify first: a message per request through polkit's details (`polkit.message`) for a caller that is
-  not root, how the GNOME, KDE and text agents show it, and that untrusted text cannot forge it.
 
 ## Unassigned
 
@@ -169,7 +167,11 @@ several documents shows one dialog for each. Scope in `IDEA.md` until the spec i
 - **Chromium and Thunderbird snaps:** the same snapd rules should let them use a socket of their own
   in `/run/snap.<snap>/` (inferred, `docs/reports/firefox-snap.md`); M6 ships only Firefox.
 - **Snap and systemd-sysext** packages.
-- **More key types:** RSA 3072/4096, P-384.
+- **More key types:** RSA 3072/4096 and P-384, before 2028: FNMT stops issuing RSA 2048 on 2027-12-31 and moves to
+  P-256, already supported; RSA 3072 is for issuers that stay on RSA. The TPM PC Client profile does not require
+  RSA 4096, so it may fall back to the encrypted kinds.
+- **Post-quantum keys (ML-DSA):** deferred until an issuer publishes a certificate profile or test certificates. As of
+  2027-01-01 no FNMT plan and no TPM on sale with ML-DSA were found.
 - **Composed RSA-PSS:** `CKM_SHA256_RSA_PKCS_PSS` and peers (`CKM_RSA_PKCS_PSS` is in M4), once a
   target client needs them.
 - **Refuse the encrypted kinds:** an administrator setting, deferred by M4's SPEC; an organisation
