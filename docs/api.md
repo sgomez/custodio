@@ -234,11 +234,60 @@ cannot be submitted. If that restore fails too, the reply is still `AuditUnavail
 - bounds: `id` as above; one DER X.509 certificate, nothing else.
 - certificate size: `16384` bytes at most.
 
+### Method `KeyPolicy`
+
+The policy of the caller's key `id`: `always` (every signature asks, as before) or `15s` (the owner chose to remember an
+approval for 15 seconds; see `SetKeyPolicy`). A new key is `always`. The policy is stored with the key, so it survives a
+restart of the service, and it goes with the key when the key is deleted. A stored policy this version cannot read is
+reported as `always`. Asks no polkit and leaves no journal entry, like `ListKeys`; `ListKeys` does not show it.
+
+The order is fixed: (1) `id` is checked against the bounds below (`InvalidArgs`); (2) the caller is identified
+(`AuthorizationUnavailable`); (3) the id is looked up among the caller's keys only: a missing id, another user's id and
+a key being deleted all fail as `NoSuchKey`.
+
+- in `id`: `s`
+- out: `s`
+- bounds: `id` as for `DeleteKey`.
+
+### Method `SetKeyPolicy`
+
+Sets the policy of the caller's key `id` to `policy`, which is exactly `always` or `15s` (anything else is
+`InvalidArgs`; the case matters). Neither this method nor `KeyPolicy` is served on the snap socket: there they fail as
+unknown methods.
+
+The order is fixed, as for `KeyPolicy`: (1) the arguments (`InvalidArgs`); (2) the caller (`AuthorizationUnavailable`);
+(3) the key among the caller's keys (`NoSuchKey`), with no dialog; (4) the rule below.
+
+- From `always` to `15s`: polkit is asked once, with `AllowUserInteraction`, under the action
+  `com.rfirma.custodio.change-policy`; the dialog names the program, the key and what `15s` allows. If the person
+  approves, the policy is stored; if not, the call fails as `PolkitDenied` and the key stays `always`; if polkit cannot
+  be asked, as `AuthorizationUnavailable` and nothing changes. The approval is never kept: every change to `15s` asks.
+- From `15s` to `always`: nothing is asked. A key can always be made stricter.
+- The policy the key already has: nothing is asked, nothing is written, no journal entry is left, and the call succeeds.
+
+Every change, and every change to `15s` that polkit denied or could not decide, leaves one `change_policy` journal entry
+with the old and the new policy (see `docs/audit.md`). The entry is submitted before the policy is stored: if it cannot be
+submitted the call fails as `AuditUnavailable` and the policy is as it was. Changes and deletes of one key run one at a
+time.
+
+**What `15s` allows.** After polkit approves a `Sign` with the key and it signs, the same process can `Sign` again with that
+key without a dialog, for 15 seconds from the approval or 6 signatures in all, whichever ends first; failed attempts count.
+Nothing else is covered: another process, another key and every other method ask. It also ends when the process exits, the key
+is deleted, its certificate replaced or its policy changed, or the service restarts. During that time a compromised program, or
+any code in the same process, can sign anything with the key unseen; for a flatpak the process is its `xdg-dbus-proxy`, shared
+by the whole sandbox. See the [threat model](threat-model.md#the-15s-policy).
+
+- in `id`: `s`
+- in `policy`: `s`
+- out: nothing
+- bounds: `id` as for `DeleteKey`; `policy` is `always` or `15s`.
+
 ### Method `Sign`
 
 Signs `data` with the caller's key `id`, after polkit approves this one call. The key is looked up among the
 caller's keys first: a missing id and another user's id both fail as `NoSuchKey`, with no polkit call. Every call
-that finds the key asks polkit; nothing is cached.
+that finds the key asks polkit, except one within the remembered approval of a `15s` key (see `SetKeyPolicy`). A `Sign`
+that arrives while the dialog of the same process and `15s` key is open waits for its answer instead of showing another.
 
 - in `id`: `s`
 - in `mechanism`: `u`
@@ -253,13 +302,88 @@ A TPM-protected key signs inside the TPM; an encrypted key is decrypted for this
 key can no longer be used the call fails `KeyLost`; if the TPM or the credential service is not usable right now it
 fails `TemporarilyUnavailable`. Either way the key is left as it is.
 
+### Method `SignBatch`
+
+Signs a closed list of `items` with the caller's key `id`, all or none, after polkit approves this one list. It is for a
+program that has several documents to sign for one person at one moment: one dialog covers the whole list, and the dialog
+says how many signatures it approves and the `title` the program gave (a title is what the program says, not something
+Custodio checked). Nothing is kept: the next batch asks again, a batch never uses or creates the remembered approval of
+a `15s` key, and it does not change what an approved `Sign` of the same key allows. Not served on the snap socket: there
+it fails as an unknown method and asks nothing.
+
+The order is fixed: (1) every argument is checked and any failure rejects the whole call as `InvalidArgs`; (2) the caller
+is identified (`AuthorizationUnavailable`); (3) the key is looked up among the caller's keys only (`NoSuchKey`, the same
+for a missing id, another user's id and a key being deleted); (4) one polkit question, with interaction, under the action
+`com.rfirma.custodio.sign-batch`; nothing before (4) shows a dialog. If the person denies, `PolkitDenied`; if polkit cannot
+be asked, `AuthorizationUnavailable`; nothing is signed in either case. After approval the items are signed in order. The
+first item that fails ends the call with the error `Sign` reports for it (`KeyLost`, `TemporarilyUnavailable`, `Internal`)
+and no signature is returned. If the journal cannot record the call, `AuditUnavailable` and no signature. A batch
+leaves one journal entry of its own (see Journal below).
+
+The reply is the signatures in the order of `items`.
+
+**Maximum.** A batch has at most 8 items. The limit is what a person can check in one dialog, and it keeps the call
+short: `docs/findings/F228.md` measured the service's signing path on a virtual TPM at a median of 11.5 ms (RSA 2048) and
+8.1 ms (P-256) per signature on swtpm, and 50 / 42 ms per signature (0.51 s and 0.42 s for 10) on a virtual TPM seen
+through `/dev/tpmrm0` in a VM. No hardware TPM was available to measure. The hardware number is an inference, said as
+such: a person's laptop took 494 ms for the `CreatePrimary` the path repeats on every signature, so a batch of 8 should
+take about 4 s there (**inferred**, not measured) and one of 50 at least 25 s. Send more than 8 and the whole call is
+`InvalidArgs`.
+
+**Time.** The end-to-end case `vm-batch-time` signs a full batch of 8 with an RSA 2048 and a P-256 key on a virtual TPM in the Ubuntu 26.04 VM, answers the dialog with a test agent, and fails if the call, from the request to the reply, takes longer than the `batch time bound` below: 5 seconds, a fifth of the 25 s default timeout, so that most of it stays for a person (the measurement above is about 0.4 s for 8 signatures). The bound is never raised to fit a measured run.
+
+**Title.** The title is for the dialog only; it is never written to the journal and nothing is checked about what it
+claims. Send none (the empty string) or prepare one to fit: at most 64 characters (Unicode scalars) of ASCII letters and
+digits, single spaces (none leading, trailing or next to another), `. , _ - ( ) [ ] : ; + @ # ' / ! ?` and precomposed
+Latin letters with diacritics (`á ñ ü ç`, U+00C0 to U+024F except U+00D7 and U+00F7). Anything else fails the whole call as
+`InvalidArgs`, before polkit is asked. A title that passes is shown as given (a run of 20 characters without a space
+gets an invisible break in the dialog only). The examples below ("Examples") run an accepted title and a refused one.
+
+**Timeout.** The call has to be made with a timeout longer than the default of 25 s of libdbus, sd-bus and GDBus. That
+timeout also runs while the person answers the dialog, then the signatures are made, so a call with the default can fail
+on the client with a timeout while the person is still reading, or while the batch is signing. Give it the time a person
+needs to answer plus a few seconds per signature (the PKCS#11 module and the CLI use their `Sign` timeout).
+
+**A client that stops waiting.** The service does not notice that a caller went away. A batch whose client stopped
+waiting (its timeout expired, the call was dropped or the connection closed) goes on, and the person's dialog stays up
+until it is answered: after an approval the service signs all the items, records one `sign_batch` entry and drops the
+reply, so the signatures are made and nobody receives them; if the dialog is denied it records `denied`. The tests that
+show it are `sign_batch_audit::a_client_that_stops_waiting_while_the_dialog_is_open_still_gets_its_batch_signed_and_recorded`
+(the client stops waiting while the dialog is open; after the answer, the batch has 3 signatures made and one entry
+`signed` with a count of 3) and `sign_batch_audit::a_client_that_stops_waiting_after_the_approval_still_gets_its_batch_signed_and_recorded`
+(the client stops waiting while the second of three signatures is being made: all 3 are made, one entry `signed` with a
+count of 3). A client that stopped waiting must therefore not assume nothing was signed: ask the person, or list the
+journal (`docs/audit.md`).
+
+**Journal.** Every `SignBatch` that reached polkit leaves exactly one entry of the operation `sign_batch` (its own
+`MESSAGE_ID`), with the caller, key, mechanism, transport and outcome of a `sign` entry and `CUSTODIO_SIGNATURES`, the
+number of signatures asked for. The outcome is `signed` only if every signature was made, and then the count is the number
+returned; a denied batch and one with a failed item are never `signed` and return none. A call refused before polkit (a bad
+argument, a caller the bus cannot identify, `NoSuchKey`) leaves no `sign_batch` entry. The title is not in it.
+
+- in `id`: `s`
+- in `mechanism`: `u`
+- in `hash`: `u`
+- in `salt_len`: `u`
+- in `items`: `aay`
+- in `title`: `s`
+- out: `aay`
+- bounds: `id`, `mechanism`, `hash` and `salt_len` as for `Sign`, and each item as `data` of `Sign` (at most 1024 bytes);
+  `items` has at least 1 and at most 8 entries (`docs/findings/F228.md`: what a person can check in one dialog);
+  `title` is empty (none) or up to 64 characters of letters and digits, single spaces, `. , _ - ( ) [ ] : ; + @ # ' / ! ?`
+  and precomposed Latin letters with diacritics; a line break, a control character, markup or anything else is
+  `InvalidArgs`.
+- batch items: `8`
+- title length: `64`
+- batch time bound: `5` seconds
+
 ## Socket transport
 
 Confined browsers (snaps) cannot reach the system bus, so `custodiod` also serves a Unix socket per snap, passed by
 systemd (`/run/snap.firefox/custodio.sock` for Firefox). The peer connects with a peer-to-peer D-Bus connection (no bus,
 no `Hello`), authenticates with `ANONYMOUS` and calls the same object path and interface (`com.rfirma.Custodio1`) as
 on the bus. The key owner is always the uid the kernel reports for the connection, never a value in the handshake or an
-argument. `Sign` asks polkit about the peer's process on every call.
+argument. `Sign` asks polkit about the peer's process, with the same exception for a `15s` key as on the bus.
 
 Which transport a client uses is decided by one variable. The PKCS#11 module, when `SNAP_INSTANCE_NAME` is set (even
 empty), connects to `/run/snap.$SNAP_INSTANCE_NAME/custodio.sock` and never touches the bus; unset, it uses the bus. An
@@ -297,9 +421,9 @@ otherwise, the call changed nothing.
 
 - error `com.rfirma.Custodio1.Error.InvalidArgs`: a bad key id, mechanism, hash, salt length, an argument too
   large, or a `certificate` that is not exactly one DER X.509 certificate. Message `invalid arguments`.
-- error `com.rfirma.Custodio1.Error.NoSuchKey`: the caller has no key with this id (also another user's id); `Sign`, `DeleteKey` and `ReplaceCertificate`. Message `no such key`.
+- error `com.rfirma.Custodio1.Error.NoSuchKey`: the caller has no key with this id (also another user's id); `Sign`, `SignBatch`, `DeleteKey`, `ReplaceCertificate`, `KeyPolicy` and `SetKeyPolicy`. Message `no such key`.
 - error `com.rfirma.Custodio1.Error.KeyIdTaken`: `ImportP12` with an id the caller already uses. Message `a key with this id already exists`.
-- error `com.rfirma.Custodio1.Error.PolkitDenied`: polkit refused the call (`Sign`, `ImportP12`, `DeleteKey` or `ReplaceCertificate`). Message `not authorized`.
+- error `com.rfirma.Custodio1.Error.PolkitDenied`: polkit refused the call (`Sign`, `SignBatch`, `ImportP12`, `DeleteKey`, `ReplaceCertificate` or `SetKeyPolicy`). Message `not authorized`.
 - error `com.rfirma.Custodio1.Error.AuthorizationUnavailable`: polkit could not be asked or the caller could not
   be identified. Message `authorization unavailable`.
 - error `com.rfirma.Custodio1.Error.WrongPassword`: `ImportP12` only: the `.p12` has a MAC and it does not verify with the password. Ask for the password again. Message `wrong password for the .p12 file`.
@@ -307,32 +431,40 @@ otherwise, the call changed nothing.
 - error `com.rfirma.Custodio1.Error.WrongPasswordOrBadP12`: `ImportP12` only: the `.p12` has no MAC and does not decrypt, so a wrong password and a damaged file cannot be told apart. Message `wrong password or unreadable .p12 file`. The two errors above were added later under the compatibility rule; a client that does not know them treats them like this one.
 - error `com.rfirma.Custodio1.Error.UnsupportedKeyType`: the key is neither RSA 2048 nor ECDSA P-256. Message `unsupported key type`.
 - error `com.rfirma.Custodio1.Error.CertificateMismatch`: the certificate does not belong to the private key (`ImportP12`, `ReplaceCertificate`). Message `certificate does not match the key`.
-- error `com.rfirma.Custodio1.Error.AuditUnavailable`: the audit record could not be written, so nothing was done (an imported key is removed again; a key being deleted is restored; a replaced certificate is put back). Message `audit unavailable`.
+- error `com.rfirma.Custodio1.Error.AuditUnavailable`: the audit record could not be written, so nothing was done (an imported key is removed again; a key being deleted is restored; a replaced certificate is put back; a policy is not changed). Message `audit unavailable`.
 - error `com.rfirma.Custodio1.Error.TpmFailed`: `ImportP12` only: the TPM is present but failed or cannot be used (it could not be opened, answered with an error, or its owner hierarchy is unusable). Nothing was stored, and the key was not stored in a weaker form instead. Message `the TPM failed or cannot be used`.
 - error `com.rfirma.Custodio1.Error.CredentialsUnavailable`: `ImportP12` only: the credential service is down or refused to encrypt the key, so it was not stored. Message `the credential service is unavailable`.
-- error `com.rfirma.Custodio1.Error.KeyLost`: `Sign` only: the stored key can no longer be used, because its TPM blob does not load (the TPM was cleared or replaced, or the stored key is damaged) or its credential cannot be decrypted (the TPM was cleared, or the host key changed). Retrying does not help. Nothing is changed or deleted: the key stays listed and `DeleteKey` removes it. Message `the stored key can no longer be used`.
-- error `com.rfirma.Custodio1.Error.TemporarilyUnavailable`: `Sign`: the TPM or the credential service cannot be used right now (absent, failing, or not serving the mechanism). The key is intact and signs again once the service is back. Message `the key cannot be used right now, try again later`.
+- error `com.rfirma.Custodio1.Error.KeyLost`: `Sign` and `SignBatch` only: the stored key can no longer be used, because its TPM blob does not load (the TPM was cleared or replaced, or the stored key is damaged) or its credential cannot be decrypted (the TPM was cleared, or the host key changed). Retrying does not help. Nothing is changed or deleted: the key stays listed and `DeleteKey` removes it. Message `the stored key can no longer be used`.
+- error `com.rfirma.Custodio1.Error.TemporarilyUnavailable`: `Sign` and `SignBatch`: the TPM or the credential service cannot be used right now (absent, failing, or not serving the mechanism). The key is intact and signs again once the service is back. Message `the key cannot be used right now, try again later`.
 - error `com.rfirma.Custodio1.Error.Internal`: any other failure (store, key, signing, a delete that could not remove a file, a replace that could not store the certificate or whose key cannot be decrypted, which changes nothing). Message `internal error`.
 
 ## Polkit actions
 
-Every call that changes a key or signs asks polkit once, and asks again on the next call: nothing is cached. The
+Every call that changes a key or signs asks polkit once, and asks again on the next call. Two do not ask: a `Sign` within the
+remembered approval of a `15s` key, and a change of policy to `always`. Nothing else is remembered. The
 question is asked with interaction allowed, so the person's polkit agent shows an authentication dialog (`auth_self`:
-the person proves who they are; no administrator is needed). `ListKeys` asks nothing and shows no dialog. A call that
+the person proves who they are; no administrator is needed). The read-only methods ask nothing and show no dialog. A call that
 fails on its arguments or on an unknown key id fails before polkit is asked, so it shows no dialog either.
 
-| Method | Action | Dialog |
-|---|---|---|
-| `ListKeys` | none | no dialog |
-| `ImportP12` | `com.rfirma.custodio.import-certificate` | dialog on every call |
-| `DeleteKey` | `com.rfirma.custodio.delete-certificate` | dialog on every call |
-| `ReplaceCertificate` | `com.rfirma.custodio.replace-certificate` | dialog on every call |
-| `Sign` | `com.rfirma.custodio.sign` | dialog on every call |
+| Method | Action | Dialog | It names |
+|---|---|---|---|
+| `ListKeys`, `KeyPolicy`, `StateStorage`, `StateStorageReason` | none | no dialog | |
+| `ImportP12` | `com.rfirma.custodio.import-certificate` | dialog on every call | the program |
+| `DeleteKey` | `com.rfirma.custodio.delete-certificate` | dialog on every call | the program and the key |
+| `ReplaceCertificate` | `com.rfirma.custodio.replace-certificate` | dialog on every call | the program and the key |
+| `SetKeyPolicy` | `com.rfirma.custodio.change-policy` | dialog on every change to `15s`; none to `always` | the program, the key and what `15s` allows |
+| `Sign` | `com.rfirma.custodio.sign` | dialog on every call, except within the remembered approval of a `15s` key | the program and the key; for a `15s` key, that the approval lasts 15 seconds |
+| `SignBatch` | `com.rfirma.custodio.sign-batch` | one dialog on every call, for the whole list | the program, the key, the number of signatures and the title, as the program's words |
 
-- action `com.rfirma.custodio.sign`: asked on every `Sign`, `auth_self`, never kept.
+The program is a hint, not proof: a native process chooses its own name and a flatpak app-id can be imitated. One that cannot
+be identified is shown as unknown, and the request goes on the same.
+
+- action `com.rfirma.custodio.sign`: asked on every `Sign` not covered by a remembered approval, `auth_self`, never kept by polkit.
+- action `com.rfirma.custodio.sign-batch`: asked once on every `SignBatch`, for the whole list, `auth_self`, never kept.
 - action `com.rfirma.custodio.import-certificate`: for importing a certificate, `auth_self`, never kept.
 - action `com.rfirma.custodio.delete-certificate`: for deleting a certificate, `auth_self`, never kept.
 - action `com.rfirma.custodio.replace-certificate`: for replacing a certificate, `auth_self`, never kept.
+- action `com.rfirma.custodio.change-policy`: for changing a key's policy to `15s`, `auth_self`, never kept.
 
 If the person cancels or fails the dialog the call fails as `PolkitDenied`; if polkit cannot be asked at all, as
 `AuthorizationUnavailable`. Neither is a reason to retry in a loop: each retry shows a new dialog.
@@ -343,7 +475,7 @@ Every key belongs to the uid the bus reports for the calling connection. No meth
 so a client cannot name one. Consequences for a client:
 
 - `ListKeys` shows the caller's keys only. Another user's key is neither listed nor reachable.
-- Another user's id is `NoSuchKey` for `Sign`, `DeleteKey` and `ReplaceCertificate`, exactly like an id that does not
+- Another user's id is `NoSuchKey` for every method that takes the id of a stored key, exactly like an id that does not
   exist, so a client learns nothing about other users' ids. Two users may use the same id; `KeyIdTaken` is only for the
   caller's own ids.
 - Two programs of one user share the user's keys. A key is not tied to the program that imported it.
@@ -352,10 +484,11 @@ so a client cannot name one. Consequences for a client:
 
 ## What is journalled
 
-Each of `sign`, `import`, `delete` and `replace_certificate` leaves an entry in the systemd journal, written by the
+Each of `sign`, `sign_batch`, `import`, `delete`, `replace_certificate` and `change_policy` leaves an entry in the systemd journal, written by the
 service before it replies, so the person who runs the machine can see what was done with their keys. An entry names
 the user and process of the caller (`CUSTODIO_UID`, `CUSTODIO_PID`), the key id (`CUSTODIO_KEY_ID`), the operation,
-and the outcome, and never holds a key, a password or the data signed. It also records, in `CUSTODIO_APP_ID_STATE` and
+and the outcome, and never holds a key, a password or the data signed. A signature made without asking has
+`CUSTODIO_REMEMBERED=yes`. An entry also records, in `CUSTODIO_APP_ID_STATE` and
 `CUSTODIO_APP_ID`, the flatpak app-id of the caller when the service could read one. The app-id is a record to search
 by: it is not authenticated, and it never changes what the service allows. For a flatpak caller `CUSTODIO_PID` is the
 pid of the proxy. If an entry cannot be written the call fails as `AuditUnavailable` and changes nothing. The fields,
@@ -390,7 +523,7 @@ What each protects against, and from whom:
 
 - **`tpm`** protects against copying. Nobody can take the key off the machine, not even root: a backup, a copy of
   the disk or of `/var/lib` carries a blob the TPM of another machine cannot load. It does not stop root, or any
-  code running as the service, from asking the TPM to sign while the machine runs; polkit approves each signature.
+  code running as the service, from asking the TPM to sign while the machine runs; polkit is what stands before a signature.
   Clearing or replacing the TPM destroys the key (`KeyLost` at `Sign`); keep the `.p12` to import it again.
 - **`encrypted-tpm`** protects against a copy of the files. The key is decrypted in the service's memory to sign, so
   root, while the machine runs, can take it. A backup or a copy of the disk alone cannot be decrypted without
@@ -577,6 +710,26 @@ The right certificate returns nothing:
 $ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 ReplaceCertificate say demo $(wc -c < renewed.der) $(od -An -v -tu1 renewed.der)
 ```
 
+`SetKeyPolicy` makes the key remember an approval for 15 seconds (polkit asks once, under its own action);
+`KeyPolicy` reads it back and asks nothing:
+
+```console op=SetKeyPolicy polkit=approve action=com.rfirma.custodio.change-policy
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SetKeyPolicy ss demo 15s
+```
+
+```console op=KeyPolicy
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 KeyPolicy s demo
+s "15s"
+```
+
+Back to `always` asks nothing:
+
+```console op=SetKeyPolicy
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SetKeyPolicy ss demo always
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 KeyPolicy s demo
+s "always"
+```
+
 `Sign` with `CKM_ECDSA` (4161): the client makes the SHA-256 digest with `openssl`, the service signs those 32 bytes, and
 the client turns the raw `r || s` into the DER signature that `openssl` verifies against the certificate `ListKeys`
 returned. The check succeeds only if the service did not hash the digest again.
@@ -601,6 +754,24 @@ An id the caller does not have is `NoSuchKey`, before polkit is asked:
 ```console op=Sign polkit=approve error=NoSuchKey
 $ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 Sign suuuay nobody 4161 0 0 32 $(openssl dgst -sha256 -binary message.bin | od -An -v -tu1)
 Call failed: no such key
+```
+
+`SignBatch` with a title that passes (`Contrato Peñíscola.pdf`: the allowed set of the method's section), one dialog for
+the two signatures; the reply is two signatures:
+
+```console op=SignBatch polkit=approve action=com.rfirma.custodio.sign-batch
+$ printf 'one' > one.bin; printf 'two' > two.bin
+$ d1=$(openssl dgst -sha256 -binary one.bin | od -An -v -tu1)
+$ d2=$(openssl dgst -sha256 -binary two.bin | od -An -v -tu1)
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SignBatch suuuaays demo 4161 0 0 2 32 $d1 32 $d2 'Contrato Peñíscola.pdf' | cut -d' ' -f1,2
+aay 2
+```
+
+A title with markup is refused, and the same call with no title (`''`) would have been accepted:
+
+```console op=SignBatch polkit=approve error=InvalidArgs
+$ busctl --system call com.rfirma.Custodio1 /com/rfirma/Custodio1 com.rfirma.Custodio1 SignBatch suuuaays demo 4161 0 0 1 32 $(openssl dgst -sha256 -binary message.bin | od -An -v -tu1) '<b>x</b>'
+Call failed: invalid arguments
 ```
 
 `DeleteKey`. A refused dialog leaves the key:

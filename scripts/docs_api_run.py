@@ -6,7 +6,7 @@
                                                     runs every `console` example of the document in order
 
 An example is a fenced block whose info string is `console` followed by attributes:
-  op=NAME       the operation (ListKeys, ImportP12, ReplaceCertificate, Sign, DeleteKey) the block shows
+  op=NAME       the operation (ListKeys, KeyPolicy, ImportP12, ReplaceCertificate, SetKeyPolicy, Sign, SignBatch, DeleteKey) the block shows
   polkit=MODE   approve | deny | unreachable: the fake polkit's answer for the block
   action=A,B    the polkit actions the service must have asked for, in order (absent: none)
   fails=yes     the last command must fail (a bus error, not one of the service), and print what the document shows
@@ -21,12 +21,14 @@ import re
 import subprocess
 import sys
 
-OPS = ["ListKeys", "ImportP12", "ReplaceCertificate", "Sign", "DeleteKey"]
+OPS = ["ListKeys", "KeyPolicy", "ImportP12", "ReplaceCertificate", "SetKeyPolicy", "Sign", "SignBatch", "DeleteKey"]
 OP_ACTION = {
     "ImportP12": "com.rfirma.custodio.import-certificate",
     "DeleteKey": "com.rfirma.custodio.delete-certificate",
     "ReplaceCertificate": "com.rfirma.custodio.replace-certificate",
+    "SetKeyPolicy": "com.rfirma.custodio.change-policy",
     "Sign": "com.rfirma.custodio.sign",
+    "SignBatch": "com.rfirma.custodio.sign-batch",
 }
 TRIGGERED = ["PolkitDenied", "NoSuchKey", "KeyIdTaken", "InvalidArgs", "CertificateMismatch",
              "WrongPasswordOrBadP12", "WrongPassword", "UnreadableP12", "AuthorizationUnavailable"]
@@ -181,7 +183,7 @@ def static(doc_path):
         row = next((l for l in pol.split("\n") if l.startswith("|") and f"`{op}`" in l), None)
         if row is None:
             bad.append(f"polkit table has no row for {op}")
-        elif op == "ListKeys":
+        elif op in ("ListKeys", "KeyPolicy"):
             if "no dialog" not in row.lower() or "com.rfirma" in row:
                 bad.append("polkit table: ListKeys must show no action and 'no dialog'")
         elif f"`{OP_ACTION[op]}`" not in row or "dialog" not in row.lower() or "no dialog" in row.lower():
@@ -363,7 +365,7 @@ def derived_names(api_path, audit_path):
     doc_errs = set(error_items(api))
     if code_errs != doc_errs:
         bad.append(f"error names: the code has {sorted(code_errs - doc_errs)} more, the document {sorted(doc_errs - code_errs)} more")
-    code_out = names_in_fn("crates/custodiod/src/audit.rs", r"Outcome") | names_in_fn("crates/custodiod/src/audit/operation.rs", r"\w+Outcome")
+    code_out = names_in_fn("crates/custodiod/src/audit.rs", r"Outcome") | names_in_fn("crates/custodiod/src/audit/operation.rs", r"\w+Outcome") | names_in_fn("crates/custodiod/src/audit/operation_outcomes.rs", r"\w+Outcome") | names_in_fn("crates/custodiod/src/audit/operation_results.rs", r"\w+Outcome") | names_in_fn("crates/custodiod/src/audit/outcome.rs", r"Outcome")
     sec = section(audit, r"^## Outcomes")
     doc_out = set(re.findall(r"^\| `([a-z_]+)` \|", sec, re.M))
     if code_out != doc_out:

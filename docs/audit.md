@@ -1,12 +1,13 @@
 # Audit entries
 
-`custodiod` writes one journal entry for every request to sign, import a key, delete a key or replace a
-certificate that reaches authorization, whatever the result; `CUSTODIO_OPERATION` says which
-(`sign`, `import`, `delete` or `replace_certificate`). At start-up it also writes one entry for every key of the
+`custodiod` writes one journal entry for every request to sign, sign a batch, import a key, delete a key, replace a
+certificate or change a key's policy that reaches authorization, whatever the result, and for every signature made under a
+remembered approval and every change of policy to `always`, which ask nothing; `CUSTODIO_OPERATION` says which
+(`sign`, `sign_batch`, `import`, `delete`, `replace_certificate` or `change_policy`). At start-up it also writes one entry for every key of the
 earlier storage format that it removes (`purge`, see "purge" below). A request refused before that leaves no entry: invalid arguments, and a key id the caller does not have
 (missing, or another user's: `NoSuchKey`, no polkit call), and, for an import, an id the caller already has
 (`KeyIdTaken`, no polkit call). A request whose caller the bus cannot name gets an
-entry without uid and pid. This page
+entry without uid and pid, except `sign_batch` and `change_policy`, which leave none. This page
 is the interface administrators can rely on when they search, alert on or forward these entries.
 
 ## Compatibility rule
@@ -22,11 +23,14 @@ The text of `MESSAGE` is for people; parse the fields instead.
 | Operation | `MESSAGE_ID` |
 |---|---|
 | `sign` | `29c3d30e6c4242406c6db3f120d36401` |
+| `sign_batch` | `b3a7d90c5e1f4286a0c9e47d12f85b36` |
 | `import` | `4c7163ce45d0b9faf8e7c38d098bdb22` |
 | `delete` | `13d1a981ea8f64fc1a6f390bee7fd66c` |
 | `replace_certificate` | `336e0b53720a735afb179ebc7f779ed6` |
+| `change_policy` | `5e2c9b7d1f8a4036b9d4e7a1c3f60285` |
 | `purge` | `8e1f5a6c0b3d4972a4c6d58f31b7e902` |
 | state directory storage (start-up) | `5b0d7a2e91c34f68b3e4a7d1c09f2e86` |
+| key policy could not be used | `a99eaaba746a475bbb41680f4a5b3ed2` |
 
 A journal catalog (`/usr/lib/systemd/catalog/custodio.catalog`, shipped by the package) explains each in
 `journalctl -x`. Entries written before `CUSTODIO_OPERATION` existed are signing entries without it; the
@@ -41,6 +45,20 @@ At start, after the purge and before the service takes its bus name, `custodiod`
 service logs that on standard error and still starts; the bus method still answers. Query it with
 `journalctl _SYSTEMD_UNIT=custodio.service MESSAGE_ID=5b0d7a2e91c34f68b3e4a7d1c09f2e86`.
 
+## Key policy that could not be used
+
+Each key has a confirmation policy, `always` or `15s`, stored with its record. A key with no policy, or written by an
+earlier version, is `always`. If the stored policy is not one this build knows (`CUSTODIO_POLICY_FAULT` is `unknown`) or
+is not a policy at all (`unreadable`), the key is read as `always` and stays usable: it is never read as `15s`. The
+service writes one entry with `MESSAGE_ID=a99eaaba746a475bbb41680f4a5b3ed2`, `PRIORITY` `4`, `SYSLOG_IDENTIFIER`
+`custodiod`, `CUSTODIO_OWNER_UID`, `CUSTODIO_KEY_ID` and `CUSTODIO_POLICY_FAULT`. It has no caller or operation field. The
+entry repeats on every `Sign` with the same broken key, because the key is read again each time. If it cannot be
+submitted the service logs that on standard error and goes on. Query it with:
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) MESSAGE_ID=a99eaaba746a475bbb41680f4a5b3ed2
+```
+
 ## Fields
 
 | Field | Meaning | Present |
@@ -51,17 +69,21 @@ service logs that on standard error and still starts; the bus method still answe
 | `SYSLOG_IDENTIFIER` | `custodiod` | always |
 | `CUSTODIO_UID` | User id of the calling process, decimal, as the bus reported it | absent when the bus named no caller; absent from `purge` entries, which have no caller |
 | `CUSTODIO_PID` | Process id of the calling process, decimal | omitted when the bus named no caller; omitted from `purge` entries |
-| `CUSTODIO_OWNER_UID` | User id that owned the purged key, decimal | `purge` entries only; absent for a key of the M0–M2 layout, which had no owner |
+| `CUSTODIO_OWNER_UID` | User id that owned the purged key, decimal | `purge` entries, absent for a key of the M0–M2 layout, which had no owner; and the entry of a key policy that could not be used, where it is the owner of that key |
 | `CUSTODIO_KEY_ID` | Id of the key that was asked for | always |
-| `CUSTODIO_OPERATION` | What was asked: `sign`, `import`, `delete`, `replace_certificate` or `purge` (not asked: done at start-up) | always |
+| `CUSTODIO_OPERATION` | What was asked: `sign`, `sign_batch`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge` (not asked: done at start-up) | always |
 | `CUSTODIO_OUTCOME` | Result, one of the values of the operation below | always |
-| `CUSTODIO_MECHANISM` | Signature mechanism, one of the values below | signing entries only; omitted when it was not known |
+| `CUSTODIO_MECHANISM` | Signature mechanism, one of the values below | `sign` and `sign_batch` entries only; omitted when it was not known |
 | `CUSTODIO_APP_ID_STATE` | Which flatpak app-id case the entry records: `read`, `none` or `undetermined`; see "Flatpak app-id" | always |
 | `CUSTODIO_APP_ID` | The flatpak app-id of the caller, validated | omitted unless `CUSTODIO_APP_ID_STATE` is `read` |
-| `CUSTODIO_TRANSPORT` | How the request reached the service: `bus` (the system bus) or `socket` (a snap socket); see "Transport" | every request entry (sign, import, delete, replace_certificate); omitted from `purge` entries, which are not requests |
+| `CUSTODIO_TRANSPORT` | How the request reached the service: `bus` (the system bus) or `socket` (a snap socket); see "Transport" | every request entry (sign, sign_batch, import, delete, replace_certificate, change_policy); omitted from `purge` entries, which are not requests |
 | `CUSTODIO_PEER_LABEL` | The security label of the peer of a socket request, e.g. `snap.firefox.firefox (enforce)`; only a label that passed the exact check of the socket, so it holds no control character | `socket` entries only; omitted from `bus` entries |
-| `CUSTODIO_STORAGE_KIND` | How the key is protected in the store: `tpm`, `encrypted-tpm` or `encrypted-host`; see "Storage kind" | import entries that stored a key, and sign entries when the key's record was read (also when the request was denied or failed); omitted otherwise, never guessed |
-| `CUSTODIO_CAUSE` | Why the request failed, one of the causes under "Causes" | import entries with the outcome `storage_failure`, and sign entries with the outcome `signing_failed` whose key is lost or temporarily unusable; omitted otherwise |
+| `CUSTODIO_REMEMBERED` | `yes` on a signature made without asking, under the remembered approval of a `15s` key (see "Remembered approval") | `sign` entries only, and only those made without asking; the approving signature and every asked one omit it |
+| `CUSTODIO_STORAGE_KIND` | How the key is protected in the store: `tpm`, `encrypted-tpm` or `encrypted-host`; see "Storage kind" | import entries that stored a key, and sign and sign_batch entries when the key's record was read (also when the request was denied or failed); omitted otherwise, never guessed |
+| `CUSTODIO_CAUSE` | Why the request failed, one of the causes under "Causes" | import entries with the outcome `storage_failure`, and sign and sign_batch entries with the outcome `signing_failed` whose key is lost or temporarily unusable; omitted otherwise |
+| `CUSTODIO_SIGNATURES` | The number of signatures of a `SignBatch`: the number asked for, which on `signed` is also the number returned; a denied or failed batch returned none | `sign_batch` entries only |
+| `CUSTODIO_POLICY_OLD` | The key's policy before the request: `always` or `15s` | `change_policy` entries only |
+| `CUSTODIO_POLICY_NEW` | The policy the request asked for: `always` or `15s`; stored only when the outcome is `changed` | `change_policy` entries only |
 | `CUSTODIO_KEY_TYPE` | Type of the imported key: `rsa_2048` or `ecdsa_p256` | import entries only; omitted when the file did not get far enough to have one (an unreadable file, a wrong password, a refusal before decoding) |
 
 ## Flatpak app-id
@@ -100,7 +122,7 @@ caller and Firefox only as a record. The journal fields say:
 
 | Field | Value for a call from `org.mozilla.firefox` |
 |---|---|
-| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process. GNOME's dialog names no program |
+| `CUSTODIO_PID` | the pid of the app's `xdg-dbus-proxy`, not of Firefox; polkit is asked about that process. The dialog names the Flatpak app by its app-id (`The Flatpak app org.mozilla.firefox`), a hint read from the scope name, as in the next row |
 | `CUSTODIO_UID` | the user's uid |
 | `CUSTODIO_APP_ID_STATE` | `read` |
 | `CUSTODIO_APP_ID` | `org.mozilla.firefox` |
@@ -108,7 +130,7 @@ caller and Firefox only as a record. The journal fields say:
 
 Search for the app's calls with `journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_APP_ID=org.mozilla.firefox`.
 An entry with the state `none` or `undetermined` for a call you made from the Flatpak means the app-id could not be read: the call still
-asked polkit, and only the record is missing. The Flatpak can call all five methods; `ListKeys` asks nothing and leaves no entry, the other four each have their own.
+asked polkit, and only the record is missing. The Flatpak can call every method; the read-only ones (`ListKeys`, `KeyPolicy`, `StateStorage`, `StateStorageReason`) ask nothing and leave no entry, the others each have their own.
 
 ## Transport
 
@@ -152,6 +174,26 @@ data or a signature.
 | `denied` | 5 | polkit denied the request |
 | `authorization_unavailable` | 4 | polkit could not decide, or the caller was unknown (including a bus reply without a `ProcessFD` that names the `ProcessID`); nothing was signed |
 | `signing_failed` | 3 | Authorized, but signing failed; `CUSTODIO_CAUSE` says why when the key is lost or temporarily unusable |
+
+### sign_batch
+
+One entry for every `SignBatch` that reached polkit. A call refused before polkit (a bad argument, a caller the bus
+could not name, no such key) leaves no `sign_batch` entry. The outcomes and priorities are those of `sign`, and the
+entry has the fields of a `sign` entry (key, mechanism, caller, app-id, storage kind, cause, transport) plus
+`CUSTODIO_SIGNATURES`. `signed` means every signature was made, and the count is the number returned; `denied`,
+`authorization_unavailable` and `signing_failed` mean none was returned, and the count is the number asked for. The
+title of the call is never written. To list them:
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign_batch
+```
+
+| Outcome | Priority | Meaning |
+|---|---|---|
+| `signed` | 6 | Authorized and every signature was made |
+| `denied` | 5 | polkit denied the request; nothing was signed |
+| `authorization_unavailable` | 4 | polkit could not decide; nothing was signed |
+| `signing_failed` | 3 | Authorized, but a signature failed; the batch returned none. `CUSTODIO_CAUSE` says why as for `sign` |
 
 ### import
 
@@ -211,6 +253,27 @@ lookup (the reply is then `NoSuchKey` or `Internal`, as without the entry). A ca
 is asked (invalid arguments, no such key) leaves no entry. Replaces and deletes of one key run one at a
 time, and a `ListKeys` while the entry is pending may show either certificate. The entry never holds the
 old or the new certificate, only the fields above. Queries by outcome are under "By outcome" below.
+
+### change_policy
+
+| Outcome | Priority | Meaning |
+|---|---|---|
+| `changed` | 6 | The policy was changed (to `15s` after an approval, to `always` with no question) |
+| `denied` | 5 | polkit denied the change to `15s`; the policy stays as it was |
+| `authorization_unavailable` | 4 | polkit could not decide a change to `15s`; nothing changed |
+
+`SetKeyPolicy` leaves one entry for every change and for every change to `15s` that polkit denied or could not
+decide, with the policy before and after in `CUSTODIO_POLICY_OLD` and `CUSTODIO_POLICY_NEW` (for `denied` and
+`authorization_unavailable`, the new one is the one that was asked for, not stored). A request for the policy the key
+already has asks nothing, changes nothing and leaves no entry; a call that fails before polkit is asked
+(invalid arguments, unknown caller, no such key) leaves none either. The entry is submitted before the policy is
+stored, still under the lock of that key: if it cannot be submitted the policy is not stored and the call fails as
+`AuditUnavailable`. Changes and deletes of one key run one at a time. `KeyPolicy` asks no polkit and leaves no entry. To list
+the changes:
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=change_policy
+```
 
 ### purge
 
@@ -273,7 +336,7 @@ The TPM causes correspond to the D-Bus error `TpmFailed` and the credential caus
 
 ### sign causes
 
-For a signature with the outcome `signing_failed`.
+For a signature, or a batch, with the outcome `signing_failed`.
 
 | Cause | Priority | Meaning |
 |---|---|---|
@@ -304,6 +367,15 @@ authorization unavailable, no signature: uid 1000 pid 4242 key my-key
 authorization unavailable, no signature: uid unknown pid unknown key my-key
 ```
 
+Batch (outcomes as for a signature):
+
+```text
+batch signed: uid 1000 pid 4242 key my-key
+batch signing failed after approval, no signature returned: uid 1000 pid 4242 key my-key
+batch denied: uid 1000 pid 4242 key my-key
+batch authorization unavailable, no signature: uid 1000 pid 4242 key my-key
+```
+
 Import:
 
 ```text
@@ -328,6 +400,14 @@ Purge:
 
 ```text
 key of the earlier format purged: owner uid 1000 key my-key
+```
+
+Change policy:
+
+```text
+key policy changed: uid 1000 pid 4242 key my-key
+key policy change denied: uid 1000 pid 4242 key my-key
+key policy change authorization unavailable, nothing changed: uid 1000 pid 4242 key my-key
 ```
 
 Replace certificate:
@@ -359,13 +439,15 @@ All signing entries of the service:
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) MESSAGE_ID=29c3d30e6c4242406c6db3f120d36401
 ```
 
-By operation (`sign`, `import`, `delete`, `replace_certificate` or `purge`):
+By operation (`sign`, `sign_batch`, `import`, `delete`, `replace_certificate`, `change_policy` or `purge`):
 
 ```sh
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign_batch
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=import
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=delete
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=replace_certificate
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=change_policy
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=purge
 ```
 
@@ -437,6 +519,18 @@ A signature that failed because the key is lost, and one that failed for a reaso
 ```sh
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign CUSTODIO_CAUSE=key_lost
 journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign CUSTODIO_CAUSE=temporarily_unavailable
+```
+
+## Remembered approval
+
+A key whose policy is `15s` is signed again without asking by the same process, for 15 s from the approval or 6
+signatures in all, whichever ends first ([docs/api.md](api.md#method-setkeypolicy) says what else ends it). The approving signature is an ordinary `signed` entry. Each signature made without asking is a
+`sign` entry like any other (outcome `signed`, or `signing_failed` if the signature fails) with `CUSTODIO_REMEMBERED=yes`.
+An entry without the field was asked for. The entry is recorded before the signature is returned; if it cannot be, the
+call fails with `AuditUnavailable` and the attempt still counts.
+
+```sh
+journalctl _SYSTEMD_UNIT=custodio.service _UID=$(id -u custodio) CUSTODIO_OPERATION=sign CUSTODIO_REMEMBERED=yes
 ```
 
 ## Not guaranteed

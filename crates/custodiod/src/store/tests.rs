@@ -284,7 +284,7 @@ fn record_size_limits_are_exact() -> TestResult {
     // A file larger than any record is `TooLarge` once it starts like one.
     let path = area(&store).join("huge");
     let mut bytes = record::MAGIC.to_vec();
-    bytes.resize(MAX_RECORD + 1, 0);
+    bytes.resize(MAX_FILE + 1, 0);
     write_synced(&path, &bytes)?;
     assert!(matches!(
         store.get(OWNER, "huge"),
@@ -362,6 +362,7 @@ fn errors_display_their_cause() {
 mod framing;
 mod legacy_files;
 mod owners;
+mod policy;
 mod records;
 mod replace;
 mod rules;

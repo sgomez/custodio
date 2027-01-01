@@ -26,7 +26,7 @@
 
 mod bounded;
 mod guarded;
-mod limiter;
+pub(crate) mod limiter;
 mod scan;
 
 use std::future::Future;
@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 use crate::app_id::{AppIdOutcome, validate};
 pub use guarded::{ErasedAppIdSource, GuardedSource};
 use limiter::Limiter;
+pub(crate) use scan::read_pid;
 
 /// The time a whole lookup may take.
 pub const LOOKUP_DEADLINE: Duration = Duration::from_secs(1);

@@ -108,8 +108,10 @@ fn the_parser_accepts_every_option_of_the_table() {
         for o in c.options {
             for form in std::iter::once(o.flag).chain(o.short) {
                 let mut line: Vec<String> = c.path.split(' ').map(str::to_owned).collect();
-                line.push(form.to_owned());
-                if o.value.is_some() {
+                // A value written against its flag (`--confirm=15s`) is part of the word.
+                let glued = o.value.filter(|v| v.starts_with('='));
+                line.push(format!("{form}{}", glued.unwrap_or_default()));
+                if o.value.is_some() && glued.is_none() {
                     line.push("x.p12".to_owned());
                 }
                 if c.path == "import" {

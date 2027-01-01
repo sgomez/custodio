@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
-DOC=${DOC:-docs/release-notes-v0.9.0.md}
+DOC=${DOC:-docs/release-notes-v0.11.0.md}
 README_DOC=${README_DOC:-README.md}
 TARGETS=${TARGETS:-e2e/targets}
 LIB=scripts/lib/docs_check.py

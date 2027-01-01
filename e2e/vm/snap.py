@@ -290,7 +290,7 @@ def j_refused_other(d, _):
 
 
 def j_unknown(d, ids):
-    methods = ("ImportP12", "DeleteKey", "ReplaceCertificate")
+    methods = ("ImportP12", "DeleteKey", "ReplaceCertificate", "SignBatch")
     p = need(d, *[f"um-{m}.out" for m in methods], "um.keys.before", "um.keys.after", "um.state.before", "um.state.after", "um.journal.before", "um.journal.after", "um.agent.before", "um.agent.after")
     if p:
         return p
@@ -306,7 +306,91 @@ def j_unknown(d, ids):
     return p
 
 
+SNAP_NAME = LABEL.split(".")[1]  # snap.NAME.APP (enforce)
+REMEMBER = " If you approve, this program may sign again with this key for 15 seconds."
+
+
+def sign_sentence(key, remembered):
+    """The F233 sentence for a snap peer (crates/custodiod/src/dialog/message.rs: `The snap $(program)` + `asks to sign with the key $(key).`), and for a `15s` key the F235 sentence after it."""
+    return f"The snap {SNAP_NAME} asks to sign with the key {key}." + (REMEMBER if remembered else "")
+
+
+def counts(d):
+    out = {}
+    for x in lines(d, "dlg.counts"):
+        k, _, v = x.partition(" ")
+        if v.strip().isdigit():
+            out[k] = int(v)
+    return out
+
+
+def asked(d, first, last):
+    """The (action, message) of the agent's requests number first..last-1 (0-based), in the order they arrived."""
+    reqs = lines(d, "dlg.requests")[first:last]
+    msgs = [x.split("\t", 1) for x in read(d, "dlg.messages").splitlines()[first:last]]
+    return [(r.split()[-1] if r.split() else "", m[1] if len(m) > 1 else "") for r, m in zip(reqs, msgs)] if len(reqs) == len(msgs) else None
+
+
+def pid_line(d, name):
+    return next((x.split("\t", 1)[1] for x in lines(d, name + ".out") if x.startswith("pid\t")), None)
+
+
+def j_dialog_names(d, _):
+    p = need(d, "dlg.counts", "dlg.requests", "dlg.messages", "dlg-ec.out", "dlg-ec.rc", "dlg.journal.json")
+    if p:
+        return p
+    c = counts(d)
+    if "ec0" not in c or "ec1" not in c:
+        return ["dlg.counts has no ec0 and ec1"]
+    if read(d, "dlg-ec.rc").strip() != "0":
+        p.append("the signature through the snap socket failed")
+    got = asked(d, c["ec0"], c["ec1"])
+    want = [(SIGN_ACTION, sign_sentence("sn-alice-ec", False))]
+    if got != want:
+        p.append(f"the polkit request of the Sign through the snap socket is {got}, expected {want}")
+    pid = pid_line(d, "dlg-ec")
+    es = [e for e in entries(d, "dlg.journal.json") if e.get("CUSTODIO_OPERATION") == "sign" and e.get("CUSTODIO_PID") == pid]
+    if len(es) != 1 or es[0].get("CUSTODIO_TRANSPORT") != "socket" or es[0].get("CUSTODIO_PEER_LABEL") != LABEL:
+        p.append(f"the journal does not show that one Sign came through the snap socket with the label {LABEL}: {es}")
+    return p
+
+
+def j_remembered(d, _):
+    p = need(d, "dlg.counts", "dlg.requests", "dlg.messages", "rem-a.out", "rem-a.rc", "rem-b.out", "rem-b.rc", "dlg.journal.json", "dlg-confirm.rc")
+    if p:
+        return p
+    c = counts(d)
+    if not all(k in c for k in ("ec1", "conf1", "a1", "b1")):
+        return ["dlg.counts lacks one of ec1 conf1 a1 b1"]
+    if read(d, "dlg-confirm.rc").strip() != "0":
+        p.append("custodio confirm of the key to 15s failed")
+    for name in ("rem-a", "rem-b"):
+        if read(d, f"{name}.rc").strip() != "0":
+            p.append(f"the client {name} failed")
+    first = asked(d, c["ec1"], c["conf1"])
+    if first is None or [a for a, _ in first] != ["com.rfirma.custodio.change-policy"]:
+        p.append(f"the change to 15s did not ask exactly once for the change-policy action: {first}")
+    want = [(SIGN_ACTION, sign_sentence("sn-alice-rsa", True))]
+    for name, lo, hi in (("rem-a", c["conf1"], c["a1"]), ("rem-b", c["a1"], c["b1"])):
+        got = asked(d, lo, hi)
+        if got != want:
+            p.append(f"the process {name}: polkit was asked {got}, expected exactly {want}")
+    pa, pb = pid_line(d, "rem-a"), pid_line(d, "rem-b")
+    if not pa or not pb or pa == pb:
+        p.append(f"the two clients are not two processes: {pa} {pb}")
+    es = [e for e in entries(d, "dlg.journal.json") if e.get("CUSTODIO_OPERATION") == "sign" and e.get("CUSTODIO_KEY_ID") == "sn-alice-rsa"]
+    def marks(pid):
+        mine = sorted((e for e in es if e.get("CUSTODIO_PID") == pid), key=lambda e: int(e.get("__REALTIME_TIMESTAMP", "0")))
+        return [(e.get("CUSTODIO_OUTCOME"), e.get("CUSTODIO_REMEMBERED"), e.get("CUSTODIO_TRANSPORT")) for e in mine]
+    if marks(pa) != [("signed", None, "socket"), ("signed", "yes", "socket"), ("signed", "yes", "socket")]:
+        p.append(f"the journal entries of the first process are {marks(pa)}: the first must ask, the next two be marked remembered")
+    if marks(pb) != [("signed", None, "socket")]:
+        p.append(f"the journal entries of the other process are {marks(pb)}: it must ask and carry no mark")
+    return p
+
+
 JUDGES = {
+    "snap-dialog-names": j_dialog_names, "snap-remembered": j_remembered,
     "snap-record": j_record, "snap-socket-dir": j_socket_dir, "snap-list-keys": j_list_keys,
     "snap-sign-rsa": lambda d, i: j_sign(d, ["rsa"]), "snap-sign-ec": lambda d, i: j_sign(d, ["ec"]),
     "snap-polkit-per-signature": j_polkit, "snap-journal-label": j_journal, "snap-bus-denied": j_bus,

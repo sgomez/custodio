@@ -5,17 +5,28 @@
 //! `MESSAGE_ID` per operation. Like [`super::Entry`], an [`OperationEntry`] is built from typed parts only:
 //! a `.p12`, a password, certificate bytes, data and signatures have no place in it.
 
-use super::{Caller, ImportCause, KeyId};
+use super::{AuditMechanism, Caller, ImportCause, KeyId, Outcome, SignCause};
 use crate::app_id::AppIdOutcome;
-use crate::store::Kind as StorageKind;
+use crate::store::{Kind as StorageKind, Policy};
+
+#[path = "operation_outcomes.rs"]
+mod outcomes;
+#[path = "operation_results.rs"]
+mod results;
+pub use outcomes::{PolicyOutcome, PurgeOutcome};
+pub use results::{AuditKeyType, DeleteOutcome, ImportOutcome, ReplaceOutcome};
 
 /// What a request asked Custodio to do. Value of `CUSTODIO_OPERATION`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operation {
     Sign,
+    /// A `SignBatch`: several signatures under one question.
+    SignBatch,
     Import,
     Delete,
     ReplaceCertificate,
+    /// A change of a key's confirmation policy.
+    ChangePolicy,
     /// The removal of a key of the earlier format at start-up. No request, so no caller.
     Purge,
 }
@@ -23,13 +34,21 @@ pub enum Operation {
 impl Operation {
     /// Every operation; the exhaustive match stops compiling when a variant is added.
     #[must_use]
-    pub const fn all() -> [Self; 5] {
+    pub const fn all() -> [Self; 7] {
         match Self::Sign {
-            Self::Sign | Self::Import | Self::Delete | Self::ReplaceCertificate | Self::Purge => [
+            Self::Sign
+            | Self::SignBatch
+            | Self::Import
+            | Self::Delete
+            | Self::ReplaceCertificate
+            | Self::ChangePolicy
+            | Self::Purge => [
                 Self::Sign,
+                Self::SignBatch,
                 Self::Import,
                 Self::Delete,
                 Self::ReplaceCertificate,
+                Self::ChangePolicy,
                 Self::Purge,
             ],
         }
@@ -37,12 +56,14 @@ impl Operation {
 
     /// The operations a caller can ask for: every operation but the purge, which start-up does.
     #[must_use]
-    pub const fn requests() -> [Self; 4] {
+    pub const fn requests() -> [Self; 6] {
         [
             Self::Sign,
+            Self::SignBatch,
             Self::Import,
             Self::Delete,
             Self::ReplaceCertificate,
+            Self::ChangePolicy,
         ]
     }
 
@@ -51,9 +72,11 @@ impl Operation {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Sign => "sign",
+            Self::SignBatch => "sign_batch",
             Self::Import => "import",
             Self::Delete => "delete",
             Self::ReplaceCertificate => "replace_certificate",
+            Self::ChangePolicy => "change_policy",
             Self::Purge => "purge",
         }
     }
@@ -63,14 +86,18 @@ impl Operation {
     pub const fn message_id(self) -> &'static str {
         match self {
             Self::Sign => super::MESSAGE_ID,
+            Self::SignBatch => SIGN_BATCH_MESSAGE_ID,
             Self::Import => IMPORT_MESSAGE_ID,
             Self::Delete => DELETE_MESSAGE_ID,
             Self::ReplaceCertificate => REPLACE_CERTIFICATE_MESSAGE_ID,
+            Self::ChangePolicy => CHANGE_POLICY_MESSAGE_ID,
             Self::Purge => PURGE_MESSAGE_ID,
         }
     }
 }
 
+/// `MESSAGE_ID` of every sign batch entry.
+pub const SIGN_BATCH_MESSAGE_ID: &str = "b3a7d90c5e1f4286a0c9e47d12f85b36";
 /// `MESSAGE_ID` of every import entry.
 pub const IMPORT_MESSAGE_ID: &str = "4c7163ce45d0b9faf8e7c38d098bdb22";
 /// `MESSAGE_ID` of every delete entry.
@@ -78,300 +105,24 @@ pub const DELETE_MESSAGE_ID: &str = "13d1a981ea8f64fc1a6f390bee7fd66c";
 /// `MESSAGE_ID` of every replace certificate entry.
 pub const REPLACE_CERTIFICATE_MESSAGE_ID: &str = "336e0b53720a735afb179ebc7f779ed6";
 
+/// `MESSAGE_ID` of every change policy entry.
+pub const CHANGE_POLICY_MESSAGE_ID: &str = "5e2c9b7d1f8a4036b9d4e7a1c3f60285";
+
 /// `MESSAGE_ID` of every purge entry.
 pub const PURGE_MESSAGE_ID: &str = "8e1f5a6c0b3d4972a4c6d58f31b7e902";
 
-/// Type of an imported key, by fixed name only.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuditKeyType {
-    Rsa2048,
-    EcdsaP256,
-}
-
-impl AuditKeyType {
-    /// Every key type; the exhaustive match stops compiling when a variant is added.
-    #[must_use]
-    pub const fn all() -> [Self; 2] {
-        match Self::Rsa2048 {
-            Self::Rsa2048 | Self::EcdsaP256 => [Self::Rsa2048, Self::EcdsaP256],
-        }
-    }
-
-    /// Value of `CUSTODIO_KEY_TYPE`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Rsa2048 => "rsa_2048",
-            Self::EcdsaP256 => "ecdsa_p256",
-        }
-    }
-}
-
-/// Result of an import.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImportOutcome {
-    /// Approved, decoded and stored.
-    Stored,
-    /// polkit denied the request.
-    Denied,
-    /// polkit could not decide, or the caller was unknown.
-    AuthorizationUnavailable,
-    /// Approved, but the password did not open the file.
-    WrongPassword,
-    /// Approved, but the file is not readable PKCS#12 or holds no usable key and certificate.
-    UnreadableFile,
-    /// Approved, but the file holds no key Custodio accepts.
-    UnsupportedKey,
-    /// Approved, but the key could not be stored.
-    StorageFailure,
-}
-
-/// Result of a delete.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeleteOutcome {
-    /// Approved and removed.
-    Deleted,
-    /// polkit denied the request.
-    Denied,
-    /// polkit could not decide, or the caller was unknown.
-    AuthorizationUnavailable,
-    /// Reserved: delete never emits it. The entry goes out before the files are removed, so a
-    /// removal that fails afterwards cannot change what it says.
-    StorageFailure,
-}
-
-/// Result of a replace certificate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReplaceOutcome {
-    /// Approved and replaced.
-    Replaced,
-    /// polkit denied the request.
-    Denied,
-    /// polkit could not decide, or the caller was unknown.
-    AuthorizationUnavailable,
-    /// Approved, but the certificate does not belong to the key.
-    CertificateMismatch,
-    /// Approved, but the certificate could not be stored.
-    StorageFailure,
-}
-
-/// Result of a purge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PurgeOutcome {
-    /// The key of the earlier format was removed, or is about to be: the entry goes out first.
-    Purged,
-}
-
-impl PurgeOutcome {
-    /// Every outcome; the exhaustive match stops compiling when a variant is added.
-    #[must_use]
-    pub const fn all() -> [Self; 1] {
-        match Self::Purged {
-            Self::Purged => [Self::Purged],
-        }
-    }
-
-    /// Value of `CUSTODIO_OUTCOME`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Purged => "purged",
-        }
-    }
-
-    /// Syslog priority: a warning, since a key of a user is removed.
-    #[must_use]
-    pub const fn priority(self) -> u8 {
-        match self {
-            Self::Purged => 4,
-        }
-    }
-
-    const fn phrase(self) -> &'static str {
-        match self {
-            Self::Purged => "key of the earlier format purged",
-        }
-    }
-}
-
-impl ImportOutcome {
-    /// Every outcome; the exhaustive match stops compiling when a variant is added.
-    #[must_use]
-    pub const fn all() -> [Self; 7] {
-        match Self::Stored {
-            Self::Stored
-            | Self::Denied
-            | Self::AuthorizationUnavailable
-            | Self::WrongPassword
-            | Self::UnreadableFile
-            | Self::UnsupportedKey
-            | Self::StorageFailure => [
-                Self::Stored,
-                Self::Denied,
-                Self::AuthorizationUnavailable,
-                Self::WrongPassword,
-                Self::UnreadableFile,
-                Self::UnsupportedKey,
-                Self::StorageFailure,
-            ],
-        }
-    }
-
-    /// Value of `CUSTODIO_OUTCOME`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Stored => "stored",
-            Self::Denied => "denied",
-            Self::AuthorizationUnavailable => "authorization_unavailable",
-            Self::WrongPassword => "wrong_password",
-            Self::UnreadableFile => "unreadable_file",
-            Self::UnsupportedKey => "unsupported_key",
-            Self::StorageFailure => "storage_failure",
-        }
-    }
-
-    /// Syslog priority.
-    #[must_use]
-    pub const fn priority(self) -> u8 {
-        match self {
-            Self::Stored => 6,
-            Self::Denied => 5,
-            Self::AuthorizationUnavailable
-            | Self::WrongPassword
-            | Self::UnreadableFile
-            | Self::UnsupportedKey => 4,
-            Self::StorageFailure => 3,
-        }
-    }
-
-    const fn phrase(self) -> &'static str {
-        match self {
-            Self::Stored => "key imported",
-            Self::Denied => "import denied",
-            Self::AuthorizationUnavailable => "import authorization unavailable, nothing stored",
-            Self::WrongPassword => "import failed, wrong password",
-            Self::UnreadableFile => "import failed, unreadable file",
-            Self::UnsupportedKey => "import failed, unsupported key",
-            Self::StorageFailure => "import failed after approval, key not stored",
-        }
-    }
-}
-
-impl DeleteOutcome {
-    /// Every outcome; the exhaustive match stops compiling when a variant is added.
-    #[must_use]
-    pub const fn all() -> [Self; 4] {
-        match Self::Deleted {
-            Self::Deleted
-            | Self::Denied
-            | Self::AuthorizationUnavailable
-            | Self::StorageFailure => [
-                Self::Deleted,
-                Self::Denied,
-                Self::AuthorizationUnavailable,
-                Self::StorageFailure,
-            ],
-        }
-    }
-
-    /// Value of `CUSTODIO_OUTCOME`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Deleted => "deleted",
-            Self::Denied => "denied",
-            Self::AuthorizationUnavailable => "authorization_unavailable",
-            Self::StorageFailure => "storage_failure",
-        }
-    }
-
-    /// Syslog priority.
-    #[must_use]
-    pub const fn priority(self) -> u8 {
-        match self {
-            Self::Deleted => 6,
-            Self::Denied => 5,
-            Self::AuthorizationUnavailable => 4,
-            Self::StorageFailure => 3,
-        }
-    }
-
-    const fn phrase(self) -> &'static str {
-        match self {
-            Self::Deleted => "key deleted",
-            Self::Denied => "delete denied",
-            Self::AuthorizationUnavailable => "delete authorization unavailable, nothing deleted",
-            Self::StorageFailure => "delete failed after approval, key not removed",
-        }
-    }
-}
-
-impl ReplaceOutcome {
-    /// Every outcome; the exhaustive match stops compiling when a variant is added.
-    #[must_use]
-    pub const fn all() -> [Self; 5] {
-        match Self::Replaced {
-            Self::Replaced
-            | Self::Denied
-            | Self::AuthorizationUnavailable
-            | Self::CertificateMismatch
-            | Self::StorageFailure => [
-                Self::Replaced,
-                Self::Denied,
-                Self::AuthorizationUnavailable,
-                Self::CertificateMismatch,
-                Self::StorageFailure,
-            ],
-        }
-    }
-
-    /// Value of `CUSTODIO_OUTCOME`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Replaced => "replaced",
-            Self::Denied => "denied",
-            Self::AuthorizationUnavailable => "authorization_unavailable",
-            Self::CertificateMismatch => "certificate_mismatch",
-            Self::StorageFailure => "storage_failure",
-        }
-    }
-
-    /// Syslog priority.
-    #[must_use]
-    pub const fn priority(self) -> u8 {
-        match self {
-            Self::Replaced => 6,
-            Self::Denied => 5,
-            Self::AuthorizationUnavailable | Self::CertificateMismatch => 4,
-            Self::StorageFailure => 3,
-        }
-    }
-
-    const fn phrase(self) -> &'static str {
-        match self {
-            Self::Replaced => "certificate replaced",
-            Self::Denied => "certificate replacement denied",
-            Self::AuthorizationUnavailable => {
-                "certificate replacement authorization unavailable, nothing changed"
-            }
-            Self::CertificateMismatch => {
-                "certificate replacement refused, certificate does not match the key"
-            }
-            Self::StorageFailure => {
-                "certificate replacement failed after approval, nothing changed"
-            }
-        }
-    }
-}
+/// Field holding the number of signatures of a batch entry.
+pub const BATCH_COUNT_FIELD: &str = "CUSTODIO_SIGNATURES";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Import(ImportOutcome, Option<AuditKeyType>),
     Delete(DeleteOutcome),
     Replace(ReplaceOutcome),
+    Policy(PolicyOutcome),
     Purge(PurgeOutcome),
+    /// A `SignBatch`: the outcome of a signature, the mechanism if known and the number of signatures.
+    Batch(Outcome, Option<AuditMechanism>, u32),
 }
 
 /// One audit entry of an import, delete or replace certificate. Built only by its constructors.
@@ -385,6 +136,10 @@ pub struct OperationEntry {
     cause: Option<ImportCause>,
     /// The owner of a purged key; the entry has no caller.
     owner: Option<u32>,
+    /// The policy before and after, of a change policy entry.
+    policies: Option<(Policy, Policy)>,
+    /// The cause of a failed batch, as for a signature.
+    sign_cause: Option<SignCause>,
 }
 
 impl OperationEntry {
@@ -406,6 +161,8 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner: None,
+            policies: None,
+            sign_cause: None,
         }
     }
 
@@ -420,6 +177,8 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner: None,
+            policies: None,
+            sign_cause: None,
         }
     }
 
@@ -438,6 +197,54 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner: None,
+            policies: None,
+            sign_cause: None,
+        }
+    }
+
+    /// A change policy entry: the policy the key had and the one asked for (the stored one only when `outcome` is
+    /// `Changed`).
+    #[must_use]
+    pub const fn change_policy(
+        outcome: PolicyOutcome,
+        caller: Option<Caller>,
+        key_id: KeyId,
+        old: Policy,
+        new: Policy,
+    ) -> Self {
+        Self {
+            kind: Kind::Policy(outcome),
+            caller,
+            key_id,
+            app_id: AppIdOutcome::Undetermined,
+            storage_kind: None,
+            cause: None,
+            owner: None,
+            policies: Some((old, new)),
+            sign_cause: None,
+        }
+    }
+
+    /// A `SignBatch` entry. `count` is the number of signatures asked for; on [`Outcome::Signed`] it is the number
+    /// returned, which is all of them. `caller` is `None` when the bus named none.
+    #[must_use]
+    pub const fn sign_batch(
+        outcome: Outcome,
+        caller: Option<Caller>,
+        key_id: KeyId,
+        mechanism: Option<AuditMechanism>,
+        count: u32,
+    ) -> Self {
+        Self {
+            kind: Kind::Batch(outcome, mechanism, count),
+            caller,
+            key_id,
+            app_id: AppIdOutcome::Undetermined,
+            storage_kind: None,
+            cause: None,
+            owner: None,
+            policies: None,
+            sign_cause: None,
         }
     }
 
@@ -453,6 +260,8 @@ impl OperationEntry {
             storage_kind: None,
             cause: None,
             owner,
+            policies: None,
+            sign_cause: None,
         }
     }
 
@@ -473,7 +282,7 @@ impl OperationEntry {
     /// chooses a kind.
     #[must_use]
     pub fn with_storage_kind(mut self, kind: StorageKind) -> Self {
-        if matches!(self.kind, Kind::Import(..)) {
+        if matches!(self.kind, Kind::Import(..) | Kind::Batch(..)) {
             self.storage_kind = Some(kind);
         }
         self
@@ -486,6 +295,30 @@ impl OperationEntry {
             self.cause = Some(cause);
         }
         self
+    }
+
+    /// The batch entry with the cause of a failed signature. Only a [`Outcome::SigningFailed`] batch carries one.
+    #[must_use]
+    pub const fn with_sign_cause(mut self, cause: SignCause) -> Self {
+        if matches!(self.kind, Kind::Batch(Outcome::SigningFailed, ..)) {
+            self.sign_cause = Some(cause);
+        }
+        self
+    }
+
+    /// The number of signatures of a batch entry: asked for, and on `signed` the number returned.
+    #[must_use]
+    pub const fn count(&self) -> Option<u32> {
+        match self.kind {
+            Kind::Batch(_, _, n) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// The cause of a failed batch, when it has one.
+    #[must_use]
+    pub const fn sign_cause(&self) -> Option<SignCause> {
+        self.sign_cause
     }
 
     /// The storage kind of an import that stored a key.
@@ -513,7 +346,9 @@ impl OperationEntry {
             Kind::Import(..) => Operation::Import,
             Kind::Delete(_) => Operation::Delete,
             Kind::Replace(_) => Operation::ReplaceCertificate,
+            Kind::Policy(_) => Operation::ChangePolicy,
             Kind::Purge(_) => Operation::Purge,
+            Kind::Batch(..) => Operation::SignBatch,
         }
     }
 
@@ -524,7 +359,9 @@ impl OperationEntry {
             Kind::Import(o, _) => o.name(),
             Kind::Delete(o) => o.name(),
             Kind::Replace(o) => o.name(),
+            Kind::Policy(o) => o.name(),
             Kind::Purge(o) => o.name(),
+            Kind::Batch(o, ..) => o.name(),
         }
     }
 
@@ -534,8 +371,10 @@ impl OperationEntry {
         match self.kind {
             Kind::Import(o, _) => o.priority(),
             Kind::Delete(o) => o.priority(),
+            Kind::Policy(o) => o.priority(),
             Kind::Replace(o) => o.priority(),
             Kind::Purge(o) => o.priority(),
+            Kind::Batch(o, ..) => o.priority(),
         }
     }
 
@@ -549,6 +388,12 @@ impl OperationEntry {
     #[must_use]
     pub const fn key_id(&self) -> &KeyId {
         &self.key_id
+    }
+
+    /// The policy before and after, of a change policy entry.
+    #[must_use]
+    pub const fn policies(&self) -> Option<(Policy, Policy)> {
+        self.policies
     }
 
     /// The key type of an import, when known.
@@ -567,6 +412,8 @@ impl OperationEntry {
             Kind::Import(o, _) => o.phrase(),
             Kind::Delete(o) => o.phrase(),
             Kind::Replace(o) => o.phrase(),
+            Kind::Policy(o) => o.phrase(),
+            Kind::Batch(o, ..) => o.batch_phrase(),
             Kind::Purge(o) => {
                 let owner = self
                     .owner
@@ -594,10 +441,24 @@ impl OperationEntry {
         {
             f.insert(at, ("CUSTODIO_OWNER_UID", owner.to_string()));
         }
+        if let Kind::Batch(_, mechanism, count) = self.kind {
+            if let Some(m) = mechanism {
+                f.push(("CUSTODIO_MECHANISM", m.name().to_owned()));
+            }
+            f.push((BATCH_COUNT_FIELD, count.to_string()));
+        }
         if let Some(t) = self.key_type() {
             f.push(("CUSTODIO_KEY_TYPE", t.name().to_owned()));
         }
-        super::push_storage(&mut f, self.storage_kind, self.cause.map(ImportCause::name));
+        if let Some((old, new)) = self.policies {
+            f.push(("CUSTODIO_POLICY_OLD", old.wire().to_owned()));
+            f.push(("CUSTODIO_POLICY_NEW", new.wire().to_owned()));
+        }
+        let cause = self
+            .cause
+            .map(ImportCause::name)
+            .or(self.sign_cause.map(SignCause::name));
+        super::push_storage(&mut f, self.storage_kind, cause);
         super::push_app_id(&mut f, &self.app_id);
         if !matches!(self.kind, Kind::Purge(_)) {
             super::push_transport(&mut f, super::Transport::Bus, None);

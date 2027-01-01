@@ -68,7 +68,7 @@ fn record_header_fields_are_checked() {
         Record::decode(&[0x30, 0x81, 0x87, 2, 1, 0, 3, 3, 3]),
         Err(RecordError::BadMagic)
     );
-    for version in [0_u8, 2, 255] {
+    for version in [0_u8, 3, 255] {
         let mut v = good.clone();
         v[VERSION_AT] = version;
         assert_eq!(
@@ -139,7 +139,7 @@ fn record_lengths_are_bounded_and_consistent() {
     }
     // A file larger than any record is refused at once.
     let mut huge = host();
-    huge.resize(MAX_RECORD + 1, 0);
+    huge.resize(record::MAX_FILE + 1, 0);
     assert_eq!(
         Record::decode(&huge),
         Err(RecordError::Oversized(Field::Record))
@@ -318,6 +318,8 @@ fn the_bounds_have_their_documented_values() {
         8 + 1 + 1 + 4 + 1 + 64 + 4 + cert + 4 + 16384
     );
     assert_eq!(record::MAX_CREDENTIAL, 16384);
+    // The largest file is a record and a policy trailer of a length byte and 8 bytes.
+    assert_eq!(record::MAX_FILE, record::MAX_RECORD + 9);
     assert_eq!(record::MAX_PARENT_NAME, 68);
     // A TPM key (name length, name, blob with its two sizes) always fits the protected bound.
     const {
@@ -326,15 +328,15 @@ fn the_bounds_have_their_documented_values() {
                 <= record::MAX_CREDENTIAL
         );
     }
-    // A record of exactly the bound is read as a record, one byte more is too large.
+    // A file of exactly the largest size (a record and the longest policy trailer) is read, one byte more is too large.
     let tmp = tempfile::tempdir().unwrap();
     let store = KeyStore::open(tmp.path().join("s")).unwrap();
     let mut bytes = record::MAGIC.to_vec();
-    bytes.resize(record::MAX_RECORD, 0);
+    bytes.resize(record::MAX_FILE, 0);
     let path = tmp.path().join("s").join(OWNER.to_string());
     std::fs::create_dir(&path).unwrap();
     std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
-    for (len, too_large) in [(record::MAX_RECORD, false), (record::MAX_RECORD + 1, true)] {
+    for (len, too_large) in [(record::MAX_FILE, false), (record::MAX_FILE + 1, true)] {
         bytes.resize(len, 0);
         let file = path.join("k");
         std::fs::write(&file, &bytes).unwrap();
@@ -406,6 +408,19 @@ fn the_bounds_are_inclusive() {
     assert_eq!(bytes.len(), record::MAX_RECORD);
     assert_eq!(Record::decode(&bytes).unwrap(), biggest);
     assert_eq!(at(1).unwrap_err(), RecordError::Oversized(Field::Protected));
+    // The same record as `15s` is the bound and the trailer, and is read back.
+    let fifteen = biggest.clone().with_policy(crate::store::Policy::Fifteen);
+    let bytes = fifteen.encode().unwrap();
+    assert_eq!(bytes.len(), record::MAX_RECORD + 4);
+    assert_eq!(Record::decode(&bytes).unwrap(), fifteen);
+    // Exactly the largest file is not "oversized" (here: no magic), one byte more is.
+    let mut zeros = vec![0; record::MAX_FILE];
+    assert_eq!(Record::decode(&zeros), Err(RecordError::BadMagic));
+    zeros.push(0);
+    assert_eq!(
+        Record::decode(&zeros),
+        Err(RecordError::Oversized(Field::Record))
+    );
     // A parent name of exactly the bound is stored and read back; one byte more is refused.
     let blob = tpm_blob();
     let named = |len: usize| {

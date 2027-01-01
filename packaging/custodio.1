@@ -4,6 +4,7 @@ custodio \- manage your keys in the Custodio signing service
 .SH SYNOPSIS
 .B custodio import
 [\fB\-\-id\fR \fIkey id\fR]
+[\fB\-\-confirm=15s\fR]
 .I file.p12
 .br
 .B custodio list
@@ -12,6 +13,13 @@ custodio \- manage your keys in the Custodio signing service
 .br
 .B custodio delete
 .I key id
+.br
+.B custodio confirm
+[\fB\-\-\fR]
+.I key id
+.B 15s
+|
+.B always
 .br
 .B custodio setup browsers enable
 [\fB\-\-module\fR \fIpath\fR]
@@ -62,6 +70,9 @@ the
 kind
 (\fBtpm\fR, \fBencrypted\-tpm\fR or \fBencrypted\-host\fR),
 the
+.I policy
+(\fBalways\fR, \fB15s\fR, or \fBunknown\fR when it could not be read, never \fBalways\fR in that case),
+the
 .I subject
 of its certificate, and the day its certificate expires
 (the certificate's notAfter, in UTC, as YYYY\-MM\-DD).
@@ -69,7 +80,7 @@ After the day, \fBexpired\fR marks a certificate past its end of validity, and \
 one that ends within 30 days.
 The subject is shown as the common name of the certificate, or as the whole subject (RFC 4514) if it has no
 readable common name.
-On a terminal a header row (ID, TYPE, STORAGE, SUBJECT, EXPIRES) comes first;
+On a terminal a header row (ID, TYPE, STORAGE, POLICY, SUBJECT, EXPIRES) comes first;
 when standard output is not a terminal only the rows are printed, so a script reads one key per line.
 If any key is
 .B encrypted\-tpm
@@ -140,6 +151,56 @@ takes exactly one argument, the key id, and no options;
 to delete a key whose id starts with a dash, write
 .B \-\-
 before it.
+.PP
+.B confirm
+sets the policy of your key
+.IR "key id" :
+.B always
+(the default) makes every signature ask polkit;
+.B 15s
+remembers one approval for 15 seconds, so more signatures with that key need no dialog.
+Setting either asks polkit.
+Before it asks for
+.B 15s
+it says what that costs:
+for 15 seconds after an approval a compromised program, or any code in the same process, can sign anything with that key, unseen;
+a Flatpak's processes share that approval;
+a polkit rule added meanwhile applies only from the next dialog.
+The command asks nothing on the terminal of its own: the polkit dialog is the consent.
+If it is refused the policy is unchanged and the exit status is 1.
+.B confirm
+takes exactly two arguments, the key id and the policy;
+to name a key whose id starts with a dash, write
+.B \-\-
+before it.
+.PP
+The polkit dialog of a signature, a deletion and a certificate replacement names the program that asks and the key;
+the dialog of an import names the program.
+The name is a hint, not proof: a process chooses its own name, and a Flatpak's app-id comes from a scope name.
+A program that cannot be identified is shown as unknown and the request proceeds as if it had been identified.
+A program that sends several documents at once with the
+.B SignBatch
+method of the service gets one dialog that says how many;
+there is no command for it, and
+.I docs/api.md
+describes it for client authors.
+.PP
+.B import \-\-confirm=15s
+imports the key, then sets its policy to
+.B 15s
+as
+.B confirm
+does (a second polkit dialog), after saying what that costs.
+If the second dialog is refused, or the call fails, the key stays imported with the policy
+.BR always :
+the command says so, names
+.B custodio confirm
+.I key id
+.B 15s
+to try again, and exits with status 1.
+Only
+.B 15s
+is accepted as the value.
 .PP
 .B setup browsers enable
 makes the module visible to the native browsers (Firefox, Thunderbird, LibreWolf, Floorp, Waterfox) of the user who runs it.
@@ -324,12 +385,16 @@ also when there are no keys.
 The command failed: the service or the system bus could not be reached, the service answered with an error
 (whose message is shown on standard error), a certificate could not be read, you did not confirm a
 .BR delete ,
-or there is no terminal to confirm it on.
+there is no terminal to confirm it on, or polkit denied the change of
+.B confirm
+(the policy stays as it was) or the second dialog of
+.BR "import \-\-confirm=15s" .
 .TP
 .B 2
 The command line is wrong: the error says what is wrong.
 .BR import ,
-.B delete
+.BR delete ,
+.B confirm
 and each level of
 .B setup
 without what it needs print their short help.
@@ -338,6 +403,12 @@ without what it needs print their short help.
 .BI \-\-id " key id"
 Name the stored key
 .IR "key id" .
+.TP
+.B \-\-confirm=15s
+With
+.BR import :
+after the import, set the policy of the key to
+.BR 15s .
 .TP
 .BR \-h ", " \-\-help
 Print the help of the command, or of the tool when no command is given, on standard output, and exit with status 0.

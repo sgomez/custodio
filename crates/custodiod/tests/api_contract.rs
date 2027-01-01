@@ -30,7 +30,10 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::sync::Arc;
 
-use custodio_client::{BUS_NAME, ERROR_NAMES, KNOWN_KINDS, MAX_CERT_LEN, MAX_P12_LEN, OBJECT_PATH};
+use custodio_client::{
+    BUS_NAME, ERROR_NAMES, KNOWN_KINDS, MAX_BATCH_ITEMS, MAX_BATCH_TITLE_LEN, MAX_CERT_LEN,
+    MAX_P12_LEN, OBJECT_PATH,
+};
 use custodiod::audit::MemorySink;
 use custodiod::error::ServiceError;
 use custodiod::storage::UnknownReason;
@@ -116,6 +119,8 @@ struct Doc {
     actions: Items,
     p12_size: Option<String>,
     cert_size: Option<String>,
+    batch_items: Option<String>,
+    title_length: Option<String>,
     without_bounds: Vec<String>,
 }
 
@@ -128,6 +133,8 @@ fn parse_doc(text: &str) -> Doc {
         actions: Items::new(),
         p12_size: None,
         cert_size: None,
+        batch_items: None,
+        title_length: None,
         without_bounds: Vec::new(),
     };
     let mut method = String::new();
@@ -170,6 +177,10 @@ fn parse_doc(text: &str) -> Doc {
             doc.p12_size = ticks.first().map(|s| (*s).to_owned());
         } else if line.starts_with("- certificate size:") {
             doc.cert_size = ticks.first().map(|s| (*s).to_owned());
+        } else if line.starts_with("- batch items:") {
+            doc.batch_items = ticks.first().map(|s| (*s).to_owned());
+        } else if line.starts_with("- title length:") {
+            doc.title_length = ticks.first().map(|s| (*s).to_owned());
         } else if line.starts_with("- property ") {
             if let [name, sig, access] = ticks[..] {
                 doc.methods
@@ -272,6 +283,16 @@ fn differences(text: &str, sources: &Sources) -> Vec<String> {
             doc.cert_size
         ));
     }
+    for (what, found, want) in [
+        ("batch maximum", &doc.batch_items, MAX_BATCH_ITEMS),
+        ("title length bound", &doc.title_length, MAX_BATCH_TITLE_LEN),
+    ] {
+        let want = want.to_string();
+        if found.as_deref() != Some(want.as_str()) {
+            out.push(format!("{what} is {found:?}, the code enforces {want}"));
+        }
+    }
+    out.extend(client::batch_time_bound_problems(text));
     out
 }
 
@@ -475,11 +496,19 @@ fn edited_copies_of_the_document_fail() -> Result<(), Box<dyn Error>> {
     let wrong_cert = edited(&text, &format!("`{MAX_CERT_LEN}`"), "`1`");
     expect_fail(&wrong_cert, &sources, "certificate size bound", "");
 
+    // A wrong batch maximum and title bound, in the document.
+    let wrong_max = edited(&text, "- batch items: `8`", "- batch items: `9`");
+    expect_fail(&wrong_max, &sources, "batch maximum", "");
+    let wrong_title = edited(&text, "- title length: `64`", "- title length: `80`");
+    expect_fail(&wrong_title, &sources, "title length bound", "");
+
     // A method without a bounds entry.
     let no_bounds = edited(&text, "- bounds:", "- limits:");
     expect_fail(&no_bounds, &sources, "has no bounds entry", "");
     Ok(())
 }
 
+#[path = "api_contract/client.rs"]
+mod client;
 #[path = "api_contract/socket.rs"]
 mod socket;

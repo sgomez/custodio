@@ -52,6 +52,7 @@ impl Authorizer for FakePolkit {
         &self,
         _sender: &str,
         action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         self.asked
             .lock()
@@ -204,6 +205,7 @@ struct Run {
 /// What the person sees: `run_import` and the diagnostic and status `main` derives from it.
 fn import(importer: &DbusImporter, file: PathBuf, id: &str, password: &str) -> Run {
     let args = ImportArgs {
+        confirm: false,
         file,
         id: id.to_owned(),
     };

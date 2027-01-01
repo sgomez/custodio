@@ -32,6 +32,12 @@ fn app_id_not_asked_for_refusals() -> TestResult {
                         Operation::Sign => {
                             sign(c, id, CKM_RSA_PKCS, &digest_info()).await.map(|_| ())
                         }
+                        Operation::SignBatch => {
+                            let items = vec![digest_info()];
+                            call(c, "SignBatch", &(id, CKM_RSA_PKCS, 0u32, 0u32, items, ""))
+                                .await
+                                .map(|_| ())
+                        }
                         Operation::Import => {
                             call(c, "ImportP12", &(id, RSA_P12.to_vec(), PASSWORD))
                                 .await
@@ -42,6 +48,9 @@ fn app_id_not_asked_for_refusals() -> TestResult {
                             call(c, "ReplaceCertificate", &(id, NEW.to_vec()))
                                 .await
                                 .map(|_| ())
+                        }
+                        Operation::ChangePolicy => {
+                            call(c, "SetKeyPolicy", &(id, "15s")).await.map(|_| ())
                         }
                         // Start-up does it; no call asks for it.
                         Operation::Purge => Err(zbus::Error::Unsupported),

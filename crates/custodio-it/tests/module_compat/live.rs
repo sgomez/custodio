@@ -25,6 +25,7 @@ impl Authorizer for Allow {
         &self,
         _sender: &str,
         _action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         std::future::ready(if self.0.load(Ordering::SeqCst) {
             Ok(())

@@ -65,6 +65,7 @@ fn import(
         &file,
     )?;
     let args = ImportArgs {
+        confirm: false,
         file,
         id: "k".to_owned(),
     };

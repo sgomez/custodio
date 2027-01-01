@@ -163,6 +163,7 @@ impl Rig {
             sink: sink as Arc<dyn AuditSink>,
             key_creds: Some(creds),
             tpm: Arc::new(NoTpm),
+            remembered: custodiod::remembered::Remembered::new(),
         };
         let service = Service::new(store, Arc::new(|_| {}))
             .with_signing(signing)

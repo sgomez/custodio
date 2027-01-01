@@ -23,7 +23,7 @@ agent=$!
 cmd=${1:-}
 done_session() { wc -l < "$E2E_DIR/requests" > "$TS/requests-$cmd" || true; kill "$agent" 2>/dev/null || true; }
 trap done_session EXIT
-for _ in $(seq 50); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
+for _ in $(seq 300); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
 grep -q registered "$E2E_DIR/agent.log" || { cat "$E2E_DIR/agent.log" >&2; fail "the agent did not register"; }
 
 # sign_call KEYID TAG IDX MECH: one signature, then its record (the exit status is the tool's, kept); prints nothing

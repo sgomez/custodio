@@ -13,7 +13,10 @@ fn app_id_on_every_outcome() -> TestResult {
         ];
         for (answer, fail) in runs {
             for op in Operation::requests() {
-                if op == Operation::Delete && fail == Fail::AfterApproval {
+                // Neither a delete nor a policy change has a failure after the approval that the entry names.
+                if matches!(op, Operation::Delete | Operation::ChangePolicy)
+                    && fail == Fail::AfterApproval
+                {
                     continue;
                 }
                 for case in answers()? {

@@ -15,7 +15,7 @@
 //! | `SYSLOG_IDENTIFIER` | `custodiod` |
 //! | `CUSTODIO_UID`, `CUSTODIO_PID` | the caller, decimal; omitted when the bus gave none |
 //! | `CUSTODIO_KEY_ID` | the key id |
-//! | `CUSTODIO_OPERATION` | `sign`, `import`, `delete` or `replace_certificate` |
+//! | `CUSTODIO_OPERATION` | `sign`, `sign_batch`, `import`, `delete` or `replace_certificate` |
 //! | `CUSTODIO_OUTCOME` | `signed`, `signing_failed`, `denied` or `authorization_unavailable` |
 //! | `CUSTODIO_MECHANISM` | only when known: `rsa_pkcs`, `rsa_pkcs_pss_sha256`, `rsa_pkcs_pss_sha384`, `rsa_pkcs_pss_sha512`, `ecdsa` |
 //! | `CUSTODIO_KEY_TYPE` | import entries only, when known: `rsa_2048`, `ecdsa_p256` |
@@ -23,6 +23,7 @@
 //! | `CUSTODIO_APP_ID` | only with the state `read`: the validated flatpak app-id |
 //! | `CUSTODIO_TRANSPORT` | every request entry: `bus` or `socket` (not `purge` entries) |
 //! | `CUSTODIO_PEER_LABEL` | socket entries only: the peer's security label, which passed `peer_label::check` |
+//! | `CUSTODIO_REMEMBERED` | `yes` only on a signature made without asking, under the remembered approval of a `15s` key |
 //!
 //! This table and the outcomes below are for signing; the other operations are in [`OperationEntry`] and docs/audit.md.
 //!
@@ -129,28 +130,41 @@
 //! let _: OperationEntry = "x".into();
 //! ```
 
+mod app_id_fields;
 mod cause;
+mod error;
 mod journal;
 mod memory;
 mod operation;
+mod outcome;
+mod policy;
 mod storage;
 mod transport;
 mod wire;
 
 use std::fmt;
-use std::io;
 
-use crate::app_id::{AppId, AppIdOutcome};
+use crate::app_id::AppIdOutcome;
 use crate::sign::{Mechanism, PssHash};
 use crate::storage::StateStorage;
-use crate::store::{Kind as StorageKind, valid_key_id};
+use crate::store::{Kind as StorageKind, PolicyFault, valid_key_id};
 
+pub(crate) use app_id_fields::push_app_id;
+pub use app_id_fields::{APP_ID_FIELD, APP_ID_STATE_FIELD, app_id_state};
 pub use cause::{ImportCause, SignCause};
+pub use error::AuditError;
 pub use journal::{DEFAULT_JOURNAL_SOCKET, JournalSink, MAX_DATAGRAM};
 pub use memory::{FailingSink, MemorySink};
 pub use operation::{
-    AuditKeyType, DELETE_MESSAGE_ID, DeleteOutcome, IMPORT_MESSAGE_ID, ImportOutcome, Operation,
-    OperationEntry, PURGE_MESSAGE_ID, PurgeOutcome, REPLACE_CERTIFICATE_MESSAGE_ID, ReplaceOutcome,
+    AuditKeyType, BATCH_COUNT_FIELD, CHANGE_POLICY_MESSAGE_ID, DELETE_MESSAGE_ID, DeleteOutcome,
+    IMPORT_MESSAGE_ID, ImportOutcome, Operation, OperationEntry, PURGE_MESSAGE_ID, PolicyOutcome,
+    PurgeOutcome, REPLACE_CERTIFICATE_MESSAGE_ID, ReplaceOutcome, SIGN_BATCH_MESSAGE_ID,
+};
+pub use outcome::Outcome;
+#[cfg(test)]
+pub(crate) use policy::fields as policy_entry_fields;
+pub use policy::{
+    POLICY_FALLBACK_MESSAGE_ID, POLICY_FAULT_FIELD, report as report_policy_fallback,
 };
 pub use storage::{STATE_STORAGE_FIELD, STATE_STORAGE_MESSAGE_ID};
 pub(crate) use transport::push_transport;
@@ -199,76 +213,20 @@ pub trait AuditSink: Send + Sync {
     fn record_state_storage(&self, _storage: StateStorage) -> Result<(), AuditError> {
         Ok(())
     }
-}
 
-/// Why an entry was not recorded. Carries no path and no entry content.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuditError {
-    /// The socket refused, was missing, was full or failed otherwise.
-    Io(io::ErrorKind),
-    /// The encoded entry is larger than the sink allows.
-    TooLarge,
-    /// The datagram was sent only in part.
-    ShortSend { sent: usize, expected: usize },
-}
-
-impl fmt::Display for AuditError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(kind) => write!(f, "audit entry not recorded: {kind}"),
-            Self::TooLarge => f.write_str("audit entry too large"),
-            Self::ShortSend { sent, expected } => {
-                write!(f, "audit entry sent partially: {sent} of {expected} bytes")
-            }
-        }
-    }
-}
-
-impl std::error::Error for AuditError {}
-
-/// What happened to a signing request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    /// Approved and signed.
-    Signed,
-    /// Approved but signing failed.
-    SigningFailed,
-    /// Denied.
-    Denied,
-    /// Authorization was not possible.
-    AuthorizationUnavailable,
-}
-
-impl Outcome {
-    /// Syslog priority of the outcome.
-    #[must_use]
-    pub const fn priority(self) -> u8 {
-        match self {
-            Self::Signed => 6,
-            Self::Denied => 5,
-            Self::AuthorizationUnavailable => 4,
-            Self::SigningFailed => 3,
-        }
-    }
-
-    /// Value of `CUSTODIO_OUTCOME`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Signed => "signed",
-            Self::SigningFailed => "signing_failed",
-            Self::Denied => "denied",
-            Self::AuthorizationUnavailable => "authorization_unavailable",
-        }
-    }
-
-    const fn phrase(self) -> &'static str {
-        match self {
-            Self::Signed => "signature made",
-            Self::SigningFailed => "signing failed after approval",
-            Self::Denied => "signature denied",
-            Self::AuthorizationUnavailable => "authorization unavailable, no signature",
-        }
+    /// Records that the stored policy of a key was unknown or unreadable and read as `always`; the
+    /// default drops it.
+    ///
+    /// # Errors
+    ///
+    /// [`AuditError`], as for [`Self::record`].
+    fn record_policy_fallback(
+        &self,
+        _owner: u32,
+        _key_id: &str,
+        _fault: PolicyFault,
+    ) -> Result<(), AuditError> {
+        Ok(())
     }
 }
 
@@ -366,6 +324,7 @@ pub struct Entry {
     cause: Option<SignCause>,
     transport: Transport,
     peer_label: Option<PeerLabel>,
+    remembered: bool,
 }
 
 impl Entry {
@@ -386,7 +345,21 @@ impl Entry {
             cause: None,
             transport: Transport::Bus,
             peer_label: None,
+            remembered: false,
         }
+    }
+
+    /// The entry of a signature made without asking, under an approval already remembered (`15s` keys).
+    #[must_use]
+    pub const fn with_remembered(mut self) -> Self {
+        self.remembered = true;
+        self
+    }
+
+    /// Whether the signature was made under a remembered approval.
+    #[must_use]
+    pub const fn remembered(&self) -> bool {
+        self.remembered
     }
 
     /// The entry with the app-id case of the caller. Without this the case is `undetermined`.
@@ -465,6 +438,7 @@ impl Entry {
             cause: None,
             transport: Transport::Bus,
             peer_label: None,
+            remembered: false,
         }
     }
 
@@ -511,9 +485,17 @@ impl Entry {
         push_storage(&mut f, self.storage_kind, self.cause.map(SignCause::name));
         push_app_id(&mut f, &self.app_id);
         push_transport(&mut f, self.transport, self.peer_label.as_ref());
+        if self.remembered {
+            f.push((REMEMBERED_FIELD, REMEMBERED_VALUE.to_owned()));
+        }
         f
     }
 }
+
+/// Field marking a signature made without asking, under a remembered approval.
+pub const REMEMBERED_FIELD: &str = "CUSTODIO_REMEMBERED";
+/// Its only value.
+pub const REMEMBERED_VALUE: &str = "yes";
 
 /// Field holding the storage kind of the key: a wire string of [`StorageKind`].
 pub const STORAGE_KIND_FIELD: &str = "CUSTODIO_STORAGE_KIND";
@@ -531,29 +513,6 @@ pub(crate) fn push_storage(
     }
     if let Some(cause) = cause {
         f.push((CAUSE_FIELD, cause.to_owned()));
-    }
-}
-
-/// Field holding which of the three app-id cases an entry records.
-pub const APP_ID_STATE_FIELD: &str = "CUSTODIO_APP_ID_STATE";
-/// Field holding the validated flatpak app-id; only with the state `read`.
-pub const APP_ID_FIELD: &str = "CUSTODIO_APP_ID";
-
-/// Value of [`APP_ID_STATE_FIELD`] for a case.
-#[must_use]
-pub const fn app_id_state(app_id: &AppIdOutcome) -> &'static str {
-    match app_id {
-        AppIdOutcome::Read(_) => "read",
-        AppIdOutcome::None => "none",
-        AppIdOutcome::Undetermined => "undetermined",
-    }
-}
-
-/// Appends the app-id fields. The only text that goes in is an [`AppId`], which is validated.
-pub(crate) fn push_app_id(f: &mut Vec<(&'static str, String)>, app_id: &AppIdOutcome) {
-    f.push((APP_ID_STATE_FIELD, app_id_state(app_id).to_owned()));
-    if let AppIdOutcome::Read(id) = app_id {
-        f.push((APP_ID_FIELD, AppId::as_str(id).to_owned()));
     }
 }
 
@@ -595,6 +554,8 @@ fn base_fields(
 mod app_id_tests;
 #[cfg(test)]
 mod docs_tests;
+#[cfg(test)]
+mod operation_batch_tests;
 #[cfg(test)]
 mod operation_tests;
 #[cfg(test)]

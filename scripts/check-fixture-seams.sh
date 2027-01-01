@@ -9,8 +9,9 @@
 set -euo pipefail
 
 TARGET=${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
-FEATURE=fixture-root
-VARS=(CUSTODIO_FIXTURE_ROOT CUSTODIO_FIXTURE_EUID CUSTODIO_FIXTURE_FAIL)
+# The seams: custodio-cli's `fixture-root` (three variables) and custodiod's `test-seam` (one variable and the marker string its code carries).
+FEATURES=(fixture-root test-seam)
+VARS=(CUSTODIO_FIXTURE_ROOT CUSTODIO_FIXTURE_EUID CUSTODIO_FIXTURE_FAIL CUSTODIOD_TEST_SNAP_DIR custodiod-test-seam-marker)
 fail=0
 bad() { echo "check-fixture-seams: $*" >&2; fail=1; }
 
@@ -22,24 +23,28 @@ if [ -f "$TARGET" ]; then
 fi
 [ -d "$TARGET/data" ] && [ -d "$TARGET/packaging" ] || { bad "$TARGET is not a binary and has no data/ or packaging/"; exit 1; }
 
-pattern=$(printf -- '-e %s ' "$FEATURE" "${VARS[@]}")
+pattern=$(printf -- '-e %s ' "${FEATURES[@]}" "${VARS[@]}")
 # shellcheck disable=SC2086 # the words of $pattern are separate grep options
 shipped=$(grep -rIl $pattern "$TARGET/data" "$TARGET/packaging" 2> /dev/null || true)
 for f in $shipped; do bad "$f names the fixture seam: it must not ship"; done
 
 manifests=$(find "$TARGET" -name Cargo.toml -not -path '*/target/*' -not -path '*/.git/*')
 for f in $manifests; do
-    hits=$(awk -v feat="$FEATURE" '
-        /^[[:space:]]*\[/ { sec = $0; gsub(/[[:space:]]/, "", sec) }
-        /^[[:space:]]*#/ { next }
-        index($0, feat) {
-            line = $0; gsub(/[[:space:]]/, "", line)
-            if (line == feat "=[]" && sec == "[features]") next
-            if (sec == "[dev-dependencies]" || sec ~ /^\[target\..*\.dev-dependencies\]$/ || sec ~ /^\[dev-dependencies\./) next
-            print FNR ": " $0
-        }' "$f")
-    if [ -n "$hits" ]; then
-        bad "$f enables $FEATURE outside [dev-dependencies] (a normal or build dependency, another feature, or the default features): $hits"
-    fi
+    for FEATURE in "${FEATURES[@]}"; do
+        # The fuzz crate of custodiod enables its own seam on purpose (scripts/check-test-label.sh has the same allowance).
+        hits=$(awk -v feat="$FEATURE" '
+            /^[[:space:]]*\[/ { sec = $0; gsub(/[[:space:]]/, "", sec) }
+            /^[[:space:]]*#/ { next }
+            index($0, feat) {
+                line = $0; gsub(/[[:space:]]/, "", line)
+                if (line == feat "=[]" && sec == "[features]") next
+                if (sec == "[dev-dependencies]" || sec ~ /^\[target\..*\.dev-dependencies\]$/ || sec ~ /^\[dev-dependencies\./) next
+                print FNR ": " $0
+            }' "$f")
+        case "$f" in */crates/custodiod/fuzz/Cargo.toml) hits=$(grep -v 'custodiod = { path = "..", features = \["test-seam"\] }' <<< "$hits" || true) ;; esac
+        if [ -n "$hits" ]; then
+            bad "$f enables $FEATURE outside [dev-dependencies] (a normal or build dependency, another feature, or the default features): $hits"
+        fi
+    done
 done
 exit "$fail"

@@ -22,6 +22,19 @@
     <annotate key="org.freedesktop.policykit.owner">unix-user:custodio</annotate>
   </action>
 
+  <action id="com.rfirma.custodio.sign-batch">
+    <description>Sign several documents with a custodied key</description>
+    <message>Authentication is required to sign several documents with a key held by Custodio</message>
+    <defaults>
+      <!-- auth_self, never auth_self_keep: one approval covers this one list, never the next. -->
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <!-- Owner annotation: as for com.rfirma.custodio.sign. -->
+    <annotate key="org.freedesktop.policykit.owner">unix-user:custodio</annotate>
+  </action>
+
   <action id="com.rfirma.custodio.import-certificate">
     <description>Import a certificate and key into Custodio</description>
     <message>Authentication is required to import a certificate and key into Custodio</message>
@@ -51,6 +64,18 @@
     <message>Authentication is required to replace a certificate held by Custodio</message>
     <defaults>
       <!-- auth_self, never auth_self_keep: every call must ask. -->
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:custodio</annotate>
+  </action>
+
+  <action id="com.rfirma.custodio.change-policy">
+    <description>Let Custodio remember an approval of a key for 15 seconds</description>
+    <message>Authentication is required to let Custodio remember an approval of a key for 15 seconds</message>
+    <defaults>
+      <!-- auth_self, never auth_self_keep: every change to 15s must ask. -->
       <allow_any>auth_self</allow_any>
       <allow_inactive>auth_self</allow_inactive>
       <allow_active>auth_self</allow_active>

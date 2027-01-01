@@ -45,6 +45,7 @@ impl ProcessAuthorizer for Counting {
         _pidfd: BorrowedFd<'a>,
         _uid: u32,
         _action: &'a str,
+        _details: &'a custodiod::dialog::message::Details,
     ) -> BoxFuture<'a, Result<(), AuthError>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Ok(()) })
@@ -112,6 +113,7 @@ impl Rig {
             sink: Arc::clone(&audit) as Arc<dyn AuditSink>,
             key_creds: Some(creds),
             tpm: Arc::new(NoTpm),
+            remembered: custodiod::remembered::Remembered::new(),
         };
         let service = Service::new(
             store,

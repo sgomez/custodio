@@ -1,0 +1,240 @@
+{
+  "milestone": "M9",
+  "features": [
+    {
+      "id": "F228",
+      "title": "Research: a polkit message per request, what can forge it, and how long a batch takes",
+      "description": "SPEC Design 0.1. Answers, by running it on each supported polkit version (the e2e container targets debian13, ubuntu2604, fedora44, alma10 and arch, with their own polkitd and pkttyagent) and by reading the source of GNOME Shell's and KDE's agents (polkit-kde-agent-1), whether a CheckAuthorization from Custodio's service user (not root, owner of the action through the policy's existing `org.freedesktop.policykit.owner` annotation) that carries details works: that the owner annotation is enough, that `polkit.message` replaces the action's message, that `$(key)` is filled from the details, what each of GNOME Shell, KDE's agent and `pkttyagent` shows for the message, and that a session whose locale (`LANG`) has no Custodio translation shows the English text unharmed. Records how translations would work later (`polkit.gettext_domain`, a fixed translatable sentence with only `$(…)` values inserted) after confirming udisks' use of it in udisks' source. Records what can be seen of other agents (the Omarchy agent of M2) without guaranteeing them.\n\nSPEC Design 0.2. For GNOME Shell's agent, KDE's agent and `pkttyagent`, establishes by running it (pkttyagent on the container targets, with the details mechanism above) or by reading the source (GNOME Shell's dialog labels, whether the Qt labels of KDE's agent interpret rich text, `Qt::RichText`/`Qt::AutoText`), which characters and lengths in a value inserted through `$(…)` can change how the rest of the dialog reads: markup, line breaks, C0 and C1 control characters and terminal escape sequences (ESC), the bidirectional controls (U+202A–U+202E, U+2066–U+2069), combining characters, `$` and `$(…)` inside an inserted value, and length (wrapping, truncation, pushing the buttons or the program's name out of sight). The result is one allowed set of characters and one length bound for inserted values that are inert in all three agents, and the batch title's bound (at most 80 characters). The set includes the precomposed Latin letters with diacritics (`á`, `ñ`, `ü`, `ç`…), spaces and the usual punctuation of a file name (a title such as `Contrato Peñíscola.pdf` passes); if an agent cannot show them safely, the feature writes BLOCKED.md for a person to decide before the title is built.\n\nSPEC Design 0.3. Measures by running it how long signing N hashes in a row takes with a `tpm` key, RSA 2048 and P-256, through the service's existing TPM signing path (a measurement program or test that is not shipped), on swtpm in the dev container, on the VM target (Ubuntu 26.04 with a virtual TPM, `just e2e-vm`'s machinery) and on a hardware TPM if one is available (the machine of F111); if none is, the finding says so and that the maximum rests on the virtual TPM. Compares with the usual D-Bus client timeout (25 s in libdbus, sd-bus and GDBus), remembering that the client's timeout also covers the person's answer to the dialog, so signing must take a small share of it.\n\nWrites one finding, `docs/findings/F228.md`, under the rules of docs/findings.md (conclusion first, **verified** or **inferred** per answer, versions, the commands and the lines that prove it), with its index line in docs/findings.md and these lines: `Allowed set: …`, `Length bound: …` (program name and key id), `Title bound: …` (at most 80), `Maximum: <n>` (batch items, at most 50, lowered if the measurement says so, never raised) and `Decision: …` (per version and agent, the variable message or the fixed fallback of Design 0). It ends with a section `To see it` for F229: the exact commands that make polkit show each kind of message (sign, `15s`, batch with a title with diacritics, a value at the length bound) in a desktop session with the installed v0.10.0 and without any code of this milestone (for example `pkcheck` with details, run as the action's owner), tried first with pkttyagent. If the variable message does not work on some supported version or agent, or an agent cannot show the Latin letters with diacritics safely, writes BLOCKED.md for a person, with the options.",
+      "depends_on": [],
+      "verify": "f=docs/findings/F228.md && grep -q '^## F228' \"$f\" && for w in 'polkit.message' 'polkit.gettext_domain' '$(' 'org.freedesktop.policykit.owner' 'pkttyagent' 'gnome-shell' 'polkit-kde' 'udisks' 'LANG' 'Omarchy' 'debian13' 'ubuntu2604' 'fedora44' 'alma10' 'arch' 'markup' 'RichText' 'C1' 'ESC' 'U+202E' 'U+2066' 'combining' 'á' 'ñ' 'swtpm' 'RSA 2048' 'P-256' '25 s' 'hardware' 'F111'; do grep -qF -- \"$w\" \"$f\" || exit 1; done && grep -qE '^Allowed set: ' \"$f\" && grep -qE '^Length bound: [0-9]+' \"$f\" && t=$(sed -n 's/^Title bound: \\([0-9]*\\).*/\\1/p' \"$f\") && [ -n \"$t\" ] && [ \"$t\" -ge 1 ] && [ \"$t\" -le 80 ] && m=$(sed -n 's/^Maximum: \\([0-9]*\\).*/\\1/p' \"$f\") && [ -n \"$m\" ] && [ \"$m\" -ge 1 ] && [ \"$m\" -le 50 ] && grep -q 'To see it' \"$f\" && grep -qE '\\*\\*(verified|inferred)\\*\\*' \"$f\" && grep -qE '^Decision: ' \"$f\" && grep -qF '(findings/F228.md)' docs/findings.md",
+      "passes": true
+    },
+    {
+      "id": "F229",
+      "title": "By hand: see the message on GNOME and KDE and confirm the research before building on it",
+      "description": "SPEC acceptance 13, moved before the build because everything after it rests on the answers. A person runs the commands of `To see it` in docs/findings/F228.md in a GNOME session (labvm `fedora44` or their own machine) and in KDE Plasma on Bazzite, and checks that each dialog shows the message with its values, readable and complete. Reads the finding, checks that each answer was run or read from the source, and confirms or changes the allowed set, the length and title bounds and the batch maximum, or decides the fallback where the variable message does not work. What the person saw (versions, the text of each dialog) and decided is added to docs/findings/F228.md and committed.",
+      "depends_on": [
+        "F228"
+      ],
+      "manual": true,
+      "passes": true
+    },
+    {
+      "id": "F230",
+      "title": "The text of the dialogs: cleaning of inserted values, the message of every action and the `dialog_text` fuzz target",
+      "description": "SPEC Design 2 (Cleaning, the title). A pure module of custodiod, `dialog::clean`, applies the allowed set and length bounds of docs/findings/F228.md: a program name or key id that fails them is reported as unusable (the caller then shows unknown); a batch title that fails them is refused (the caller maps it to `InvalidArgs`), never rewritten; the empty title means none. Unit tests (`dialog::clean::`) cover every class of F228 (markup, line breaks, C0/C1, ESC sequences, bidirectional controls, combining characters, `$` and `$(…)`, length at and over each bound) and that the Latin letters with diacritics, spaces and file-name punctuation pass. A new fuzz target `dialog_text` in crates/custodiod/fuzz drives the cleaning of the program name and the title with the property that nothing outside the allowed set or over the bound is ever accepted; it is added to the `fuzz-smoke` recipe's expected list. The new source files are added to the custodiod line of the `mutants` recipe.\n\nSPEC Design 2. A pure custodiod module `dialog::message` builds, for each operation of the SPEC's table, the polkit details: `polkit.message` with a fixed English sentence per action (translatable later, with `polkit.gettext_domain` if F228 says so) and the inserted values as `$(…)` keys: program with its kind (the snap, the Flatpak app, the program, or unknown, visibly different), key id, and per operation: `Sign` on an `always` key; `Sign` on a `15s` key (says the approval is remembered for 15 seconds for this program and key); `SignBatch` (the number of signatures, and the title as a quotation attributed to the program, no title line when empty); `DeleteKey`; `ReplaceCertificate`; `ImportP12` (program only); the change to `15s` (what `15s` allows). Values come only from `dialog::clean`. Each `<message>` of data/com.rfirma.custodio.policy stays a correct, complete sentence for the fallback and for missing details. Unit tests (`dialog::message::`) cover the details of each operation and policy, unknown program, and empty and present titles. The new source files are added to the custodiod line of the `mutants` recipe.",
+      "depends_on": [
+        "F229"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --lib --locked --no-tests=fail -E 'test(/^dialog::clean::/)' && cargo nextest run -p custodiod --lib --locked --no-tests=fail -E 'test(/^dialog::message::/)' && just mutants-diff F230 && just fuzz-build && just lint-fuzz && just fuzz-smoke && grep -qE '^fuzz-smoke expected=\"[^\"]*\\bdialog_text\\b' justfile",
+      "passes": true
+    },
+    {
+      "id": "F231",
+      "title": "Identify the calling program from the pinned process: snap, Flatpak, native or unknown",
+      "description": "SPEC Design 1. A custodiod module `program` finds the program for the pinned process (the bus caller's `ProcessFD`, or the snap socket peer's pidfd), never from an argument or anything the client sends, in this order: a snap's name, only from an AppArmor label (the bus's connection label or `SO_PEERSEC`) that is exactly a snap profile in enforce mode, the rule the snap socket applies; a Flatpak app-id from the existing cgroup scope lookup of `CUSTODIO_APP_ID`; a native program's `comm`; otherwise unknown. Unknown covers: nothing readable, a value that fails `dialog::clean`, a read that cannot be tied to the pinned process (a name read by pid is used only if the pinned process still has that pid after the read, so a reused pid never lends its name), and a lookup over the bound (the whole identification adds no more than the app-id lookup's 1 s). The result carries its kind (snap, Flatpak app, program, unknown) for the dialog. Identification never fails a request, reads nothing that needs a privilege (never another user's `/proc/<pid>/exe`), gives the unit no capability, and adds no journal field. Unit tests (`program::`) cover each kind from each input and every route to unknown, the pid-reuse case included. The new source files are added to the custodiod line of the `mutants` recipe.",
+      "depends_on": [
+        "F230"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --lib --locked --no-tests=fail -E 'test(/^program::/)' && just mutants-diff F231",
+      "passes": true
+    },
+    {
+      "id": "F232",
+      "title": "Sign, delete, replace and import send the per-request message to polkit",
+      "description": "SPEC Design 2 and 3, acceptance 1 and 2 (the program name part). `Sign` (bus and snap socket), `DeleteKey`, `ReplaceCertificate` and `ImportP12` identify the program (F231) and send the details of F230 with their polkit check, keeping their D-Bus signatures, errors, order of checks and journal entries; where docs/findings/F228.md decided the fixed fallback, that platform sends the fallback as decided. The program never changes the action, the subject polkit is asked about, or the result. The scripted polkit of the bus integration tests records the details it receives. New bus integration tests (module `dialog_details::` of the `it` test binary) prove: the details of each operation carry the program and the key id (import: the program); a call from a fixture Flatpak scope names the app-id; a native process names its process name; a process whose name cannot be read or that contains markup, line breaks, C0/C1 controls, escape sequences, bidirectional controls or excess length is unknown, with no such character in the details; and an unknown program is decided exactly as a known one. `just api-contract` and the module compatibility test pass unchanged.",
+      "depends_on": [
+        "F230",
+        "F231"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^dialog_details::/)' && just api-contract && just mutants-diff F232",
+      "passes": true
+    },
+    {
+      "id": "F233",
+      "title": "End-to-end: pkttyagent shows the program and key, and a hostile name cannot change the lines around it",
+      "description": "SPEC harnesses (End-to-end, Negative control), acceptance 1 and 2. New `dialog-*` cases in e2e/cases.list, run on every container target (debian13, ubuntu2604, fedora44, alma10, arch; none in a skip.list) with the real polkitd and `pkttyagent`: the text agent's output names the program and key for a sign and a delete, and the program for an import (`dialog-sign-names`, `dialog-delete-names`, `dialog-import-names`); a signing process whose name contains control, escape, bidirectional and line-break characters shows as unknown and the lines around the value are unchanged (`dialog-hostile-name`). On a target where F228 decided the fixed fallback, the case checks the fallback text instead. A judge (e2e/dialog.py) decides each case from the recorded agent output, and a container-free `scripts/test-e2e-dialog.sh` feeds it one accepted set and a negative control: the output of a value known to break pkttyagent's output when not cleaned, which the judge must reject.",
+      "depends_on": [
+        "F232"
+      ],
+      "verify": "just quick && scripts/test-e2e-dialog.sh && ! grep -qs '^dialog-' e2e/targets/debian13/skip.list e2e/targets/ubuntu2604/skip.list e2e/targets/fedora44/skip.list e2e/targets/alma10/skip.list e2e/targets/arch/skip.list && just e2e-cases debian13 'dialog-*' && just e2e-cases ubuntu2604 'dialog-*' && just e2e-cases fedora44 'dialog-*' && just e2e-cases alma10 'dialog-*' && just e2e-cases arch 'dialog-*'",
+      "passes": true
+    },
+    {
+      "id": "F234",
+      "title": "Store each key's confirmation policy, with `always` keeping the bytes of v0.10.0",
+      "description": "SPEC Design 5 (Storage). The key store keeps a policy per key, `always` or `15s`, in the state directory, surviving restarts and package upgrades. A key written by an earlier version or with no policy reads as `always`; an unreadable or unknown policy reads as `always`, never `15s`, never makes the key unusable, and is journalled (a new `MESSAGE_ID` in data/custodio.catalog and docs/audit.md). A key in `always` keeps exactly the record bytes v0.10.0 writes and reads; how `15s` is stored is the builder's choice. A new import is `always`; a deleted key's policy goes with it and a new key with the same id does not inherit it. Unit tests in the store and integration tests (module `policy_store::` of the `it` test binary) cover absent, old, unknown, unreadable and each value, the v0.10.0 bytes of an `always` key (against a fixture written by v0.10.0), deletion and re-import with the same id. New source files are added to the custodiod line of the `mutants` recipe. What v0.10.0 does with a `15s` key after a downgrade is checked once by running it, not kept as a test: the custodiod of the tag v0.10.0, built from `git archive` outside the working tree, is started on a state directory with a `15s` key and an `always` key, its answers to `ListKeys` and `Sign` for each are recorded, and this build is started again on the same directory. The result goes in `docs/findings/F234.md` (rules of docs/findings.md, with the commands) and its index line.",
+      "depends_on": [
+        "F229"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^policy_store::/)' && scripts/test-e2e-catalog.sh && just mutants-diff F234 && grep -q '^## F234' docs/findings/F234.md && grep -qF 'v0.10.0' docs/findings/F234.md && grep -qF '(findings/F234.md)' docs/findings.md",
+      "passes": true
+    },
+    {
+      "id": "F235",
+      "title": "The remembered approval's state machine, with a clock controllable in tests",
+      "description": "SPEC Design 5 (Behaviour of `15s`, Same process, What ends a remembered approval, a `Sign` that arrives while a dialog is open). A pure custodiod module `remembered` decides, for a `Sign` on a `15s` key, whether to sign without asking, to ask, or to wait for an open dialog. An approval opens only after polkit approved and the signature succeeded; it lasts 15 s from the approval on a clock that runs during suspend (`CLOCK_BOOTTIME`), is never extended by signing, and covers at most 6 signatures in all, the approved one included, every attempt counting. It matches only the same pinned process identity (compared so that a reused pid cannot match), the same uid, key owner and key, and only `Sign`. It ends on time, count, process exit, key deletion or certificate replacement, any policy change and a restart (memory only). A denied, cancelled or unavailable dialog remembers nothing and ends nothing. Calls waiting on an open dialog for the same process and key use the approval if it opens, within time and count; otherwise they ask one at a time and the first approval serves those still waiting; a waiting call never delays another process, key or operation and ends without signing if its process exits. The clock is injected; tests control it with a test-only implementation that never ships. Unit tests (`remembered::`) cover every rule above. New source files are added to the custodiod line of the `mutants` recipe.",
+      "depends_on": [
+        "F229"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --lib --locked --no-tests=fail -E 'test(/^remembered::/)' && just mutants-diff F235",
+      "passes": true
+    },
+    {
+      "id": "F236",
+      "title": "D-Bus methods to set and read a key's policy, with its own polkit action and journal entry",
+      "description": "SPEC Design 5 (Changing the policy). Two new methods on the system bus (names the builder's, documented in docs/api.md under its compatibility rule): one sets a key's policy (key id, policy), one reads it and asks no polkit, like `ListKeys`; neither is served on the snap socket, where they fail as unknown methods. Order: arguments, caller, the key among the caller's keys (`NoSuchKey`, no dialog). From `always` to `15s`: one polkit question under a new action in data/com.rfirma.custodio.policy (`auth_self`, never kept, owned by the service's user), with the F230 message naming program, key and what `15s` allows; to `always`: no question; the same policy again: nothing changes and nothing is asked. Every change and every denied change to `15s` leaves a journal entry in a new operation with the old and new policy (data/custodio.catalog, docs/audit.md). `ImportP12` and `ListKeys` keep their signatures. custodio-client gains both methods. Bus integration tests (module `policy_methods::` of the `it` test binary) with the scripted polkit cover every rule above, the denial leaving `always`, and the policy surviving a service restart.",
+      "depends_on": [
+        "F232",
+        "F234"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^policy_methods::/)' && just api-contract && scripts/test-docs-api.sh && scripts/test-e2e-catalog.sh && just bus-policy && just mutants-diff F236",
+      "passes": true
+    },
+    {
+      "id": "F237",
+      "title": "`Sign` on a `15s` key signs again without asking, within the remembered approval",
+      "description": "SPEC Design 3 and 5, acceptance 6, 7, 8 and 10. `Sign` on the bus and on the snap socket applies the F235 state machine to keys whose policy is `15s`: the same pinned process (the bus's `ProcessFD` or the socket peer's pidfd; for a Flatpak its `xdg-dbus-proxy`) signs again without a dialog over a new connection until 15 s from the approval or 6 signatures; then it asks. A successful `DeleteKey` or `ReplaceCertificate`, a policy change, the process's exit and a service restart end the approval. The dialog of a `15s` key's `Sign` uses the F230 message that says the approval is remembered. Each signature made without asking is a signing entry plus a new field that marks it (data/custodio.catalog, docs/audit.md); the approving signature is an ordinary approved entry. Bus integration tests (module `remembered_sign::` of the `it` test binary) with the scripted polkit prove: every `Sign` asks on an `always` key; the window and the count on a `15s` key, with time controlled through a test seam behind a non-default feature that `just fixture-seams` proves absent from the release custodiod; three `Sign` calls sent at once show one dialog when approved, and when it is denied the denied call fails and the other two ask; another process of the same user, another key, delete, replace and import ask; each ending event; a denied dialog remembers nothing; the details differ between `always` and `15s`. The `fixture-seams` recipe covers custodiod. New source files are added to the custodiod line of the `mutants` recipe.",
+      "depends_on": [
+        "F235",
+        "F236"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^remembered_sign::/)' && just api-contract && scripts/test-e2e-catalog.sh && just fixture-seams && just mutants-diff F237",
+      "passes": true
+    },
+    {
+      "id": "F238",
+      "title": "CLI: `custodio confirm`, `custodio import --confirm=15s` and the policy in `custodio list`",
+      "description": "SPEC Design 5 (The command line), acceptance 9. `custodio confirm <id> 15s|always` sets the policy through F236's method; before setting `15s` it states the cost of SPEC's Not guaranteed list (for 15 seconds a compromised program, or any code in the same process, can sign anything with that key unseen; a Flatpak's processes share it; a polkit rule added meanwhile applies from the next dialog). `custodio import --confirm=15s` imports, then sets the policy (two dialogs); if the second is denied the key stays imported as `always` and the command says so with a non-zero exit. `custodio list` shows each key's policy, read through the read-only method. Help, the man page (packaging/custodio.1) and the bash, zsh and fish completions follow M7's conventions. Tests in `crates/custodio-cli/tests/confirm.rs` cover each command against a fake service, the cost text before `15s`, the denied second dialog's message and exit, and the list column; help.rs keeps the man page and completions in step. New source files are added to the custodio-cli line of the `mutants` recipe.",
+      "depends_on": [
+        "F236"
+      ],
+      "verify": "just quick && cargo test -p custodio-cli --test confirm --locked && cargo test -p custodio-cli --test help --locked && just mutants-diff F238",
+      "passes": true
+    },
+    {
+      "id": "F239",
+      "title": "Checkpoint: the dialog and the confirmation policy end to end, the Firefox snap's socket included",
+      "description": "SPEC acceptance 6–10 on the installed package. New `confirm-*` cases in e2e/cases.list, run on every container target (debian13, ubuntu2604, fedora44, alma10, arch; none in a skip.list) with the real polkitd and `pkttyagent`: `custodio confirm <id> 15s` asks once and a denial leaves `always`; `always` asks nothing; `custodio list` shows the policy; `custodio import --confirm=15s` gives two dialogs and reports a denied second one with a non-zero exit; with a `15s` key one client process signing several times over new connections sees one dialog and the journal marks the signatures made without asking, while a second process asks; after 15 s or a service restart it asks again; with an `always` key every signature asks; the `15s` dialog text says the approval is remembered. A judge (e2e/confirm.py) decides each case from the recorded agent output and journal, and a container-free `scripts/test-e2e-confirm.sh` feeds it one accepted set and a negative control that must be rejected.\n\nThe VM target covers the snap route, which no container can: two new cases in e2e/vm/cases.list, run with the client under the Firefox snap's confinement that the other `snap-*` cases use: `snap-dialog-names` (the message polkit gets for a `Sign` through the snap socket names the snap and the key) and `snap-remembered` (with a `15s` key, a second `Sign` of the same process over a new socket connection asks nothing and is marked in the journal; another process asks). In `lacking` mode they are skipped like the other `snap-*` cases.\n\nThis feature is also the checkpoint of everything before it (F228–F238): `just check`, the API contract, the fuzz smoke runs, `just e2e` on every target, the package gates and the coverage and CRAP gate. A failure found here is fixed in this feature.",
+      "depends_on": [
+        "F228",
+        "F230",
+        "F231",
+        "F232",
+        "F233",
+        "F234",
+        "F235",
+        "F236",
+        "F237",
+        "F238"
+      ],
+      "verify": "scripts/test-e2e-confirm.sh && ! grep -qs '^confirm-' e2e/targets/debian13/skip.list e2e/targets/ubuntu2604/skip.list e2e/targets/fedora44/skip.list e2e/targets/alma10/skip.list e2e/targets/arch/skip.list && grep -qx 'snap-dialog-names' e2e/vm/cases.list && grep -qx 'snap-remembered' e2e/vm/cases.list && just check && just api-contract && just fuzz-smoke && just e2e && just package-gates && just coverage-gate && just e2e-vm-cases full 'snap-*'",
+      "passes": true
+    },
+    {
+      "id": "F240",
+      "title": "`SignBatch` on the system bus: checks, one polkit question under its own action, all or none",
+      "description": "SPEC Design 4, acceptance 2 (title part), 3, 4 and 5 (snap socket). A new method `SignBatch(key id, mechanism, hash, salt length, items aay, title s) -> aay` on the system bus, under docs/api.md's compatibility rule, not served on the snap socket (an unknown method there, asking nothing). Order: every argument (an empty list, more than the maximum of docs/findings/F228.md, any item outside `Sign`'s bounds, or a title that fails `dialog::clean` reject the whole call as `InvalidArgs`), the caller, the key among the caller's keys (`NoSuchKey`), then one polkit question with interaction under a new action in data/com.rfirma.custodio.policy (`auth_self`, never kept, owned by the service's user) with the F230 message naming program, key, count and title. Nothing before that shows a dialog. After approval the items are signed in order; if any fails, the call fails with that item's error as `Sign` reports it and returns no signature; a denied or unavailable polkit signs nothing. Nothing is kept: the next call asks, and on a `15s` key a batch neither uses nor creates a remembered approval. The bus stays responsive while a batch signs. Bus integration tests (module `sign_batch::` of the `it` test binary) with the scripted polkit cover N from 1 to the maximum with `CKM_ECDSA`, `CKM_RSA_PKCS` and `CKM_RSA_PKCS_PSS`, each signature verifying against the certificate; two batches ask twice; every rejected argument and missing or other user's key asking nothing; a denial and an injected failure at the first, a middle and the last item returning nothing (the injection seam behind a non-default feature, absent from the release binary per `just fixture-seams`); a `15s` key; `ListKeys` answered during a batch; and the snap socket refusal. New source files are added to the custodiod line of the `mutants` recipe. docs/api.md gains the method's entry (arguments, bounds, errors, order of checks) and its action, because `just quick` compares it with the live service. The journal entry of a batch is F241's; until then a batch leaves one entry with the existing signing fields: no batch signs without an entry.",
+      "depends_on": [
+        "F239"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^sign_batch::/)' && just api-contract && scripts/test-docs-api.sh && just bus-policy && just fixture-seams && just mutants-diff F240",
+      "passes": true
+    },
+    {
+      "id": "F241",
+      "title": "The batch's journal entry, `SignBatch` in custodio-client and the rest of its client documentation",
+      "description": "SPEC Design 4 (The journal), acceptance 4 and 5. Every `SignBatch` that reaches polkit leaves exactly one entry in a new operation (new `MESSAGE_ID`s in data/custodio.catalog, documented in docs/audit.md), naming caller, key, transport and outcome like a signing entry, and the number of signatures asked for. It is recorded as signed only when every signature was made, and then its count is the number returned; a denied batch or one with a failed item is never recorded as signed. The title is never written to the journal. Calls rejected before polkit leave no batch entry. Bus integration tests (module `sign_batch_audit::` of the `it` test binary) read the recorded entries for a successful, a denied and a failed batch, and check that no field holds the title.\n\nSPEC Design 4 (last items) and 6 (docs/api.md): custodio-client gains `SignBatch`. docs/api.md, which has the method's entry since F240, adds the maximum and the measurement of F228 that justifies it, the title's allowed set and bound from F228 so a client can prepare one or send none, that clients must call with a timeout longer than the 25 s default because it also runs while the person answers the dialog, and what happens to a batch whose client stopped waiting (checked by a test that drops the call). `just api-contract` covers the method against the live service and the policy file; the PKCS#11 module does not use it, and `ImportP12`, `ListKeys` and `Sign` keep their signatures (acceptance 11).",
+      "depends_on": [
+        "F240"
+      ],
+      "verify": "just quick && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^sign_batch_audit::/)' && cargo nextest run -p custodiod --test it --locked --no-tests=fail -E 'test(/^api_contract::/) and test(/batch/)' && just api-contract && scripts/test-docs-api.sh && scripts/test-e2e-catalog.sh && just mutants-diff F241",
+      "passes": true
+    },
+    {
+      "id": "F242",
+      "title": "End-to-end: a batch asks once and its signatures verify, and a full batch with a `tpm` key signs within the bound",
+      "description": "SPEC harnesses (End-to-end), acceptance 2–5. New `batch-*` cases in e2e/cases.list, run on every container target (debian13, ubuntu2604, fedora44, alma10, arch; none in a skip.list): a `SignBatch` of three hashes through the installed service shows one pkttyagent dialog naming program, key, the count 3 and the title as the program's words, and returns three signatures that verify with openssl; a title with diacritics (`Contrato Peñíscola.pdf`) passes; a title with control, escape, bidirectional or line-break characters fails as `InvalidArgs` with no dialog; a denied batch returns nothing and its journal entry is not signed; `SignBatch` on the snap socket fails as unknown. A judge (e2e/batch.py) decides each case from the recorded output and journal, and a container-free `scripts/test-e2e-batch.sh` feeds it one accepted set and a negative control that must be rejected.\n\nSPEC harnesses (the VM target), acceptance 12. A new case `vm-batch-time` in e2e/vm/cases.list signs a batch of the maximum size with a `tpm` key (RSA 2048 and P-256) in the Ubuntu 26.04 VM with a virtual TPM, and fails if it takes longer than the bound recorded in docs/api.md; in `lacking` mode it follows the convention of the other tpm cases (run with the key's kind, or skipped with a reason in the list the VM uses). e2e/vm/judge.sh decides it, and a container-free `scripts/test-e2e-vm-batch.sh` feeds the judge an accepted record and a negative control over the bound, which must be rejected.",
+      "depends_on": [
+        "F241"
+      ],
+      "verify": "just quick && scripts/test-e2e-batch.sh && ! grep -qs '^batch-' e2e/targets/debian13/skip.list e2e/targets/ubuntu2604/skip.list e2e/targets/fedora44/skip.list e2e/targets/alma10/skip.list e2e/targets/arch/skip.list && just e2e-cases debian13 'batch-*' && just e2e-cases ubuntu2604 'batch-*' && just e2e-cases fedora44 'batch-*' && just e2e-cases alma10 'batch-*' && just e2e-cases arch 'batch-*' && scripts/test-e2e-vm-batch.sh && just e2e-vm-cases full 'vm-batch-*'",
+      "passes": true
+    },
+    {
+      "id": "F243",
+      "title": "The documents: threat model, audit page, README, man page, install page, release notes of 0.11.0 and changelog",
+      "description": "SPEC Design 6 and Threat model. docs/threat-model.md rewords, as CLAUDE.md already does (a person changed it before the build), \"Every signature calls polkit\" (every `Sign` and every `SignBatch` calls polkit, except a `Sign` within a remembered approval of a `15s` key; one approval of a `SignBatch` covers its closed list) and \"Never cache an authorization\" (never, except the remembered approval of a key whose owner chose `15s`, within Design 5's limits). docs/threat-model.md gains M9's In scope, Out of scope and every Not guaranteed item, including the cost of `15s`. docs/threat-model.md, docs/audit.md and F225's note are corrected where they say the dialog names no program, and \"Several dialogs per page\". A new `scripts/test-docs-m9.sh` runs every command the new sections of docs/threat-model.md and docs/audit.md show (against fixtures and stand-ins) and checks every operation, field and `MESSAGE_ID` that docs/audit.md lists for M9 against data/custodio.catalog and the code, with a negative control on a broken copy of each page.\n\nSPEC Design 6. The README says what the dialog shows, the `15s` policy with its cost and `custodio confirm`, and `SignBatch` for clients; the man page (packaging/custodio.1) is complete for the new commands and options; new `docs/release-notes-v0.11.0.md` covers the dialog, the policy, the batch method, the reworded rules and the downgrade note of F234; CHANGELOG.md is regenerated with `just changelog`. The README's and release notes' commands run in their existing document tests. docs/install.md says what v0.10.0 does with a `15s` key after a downgrade (docs/findings/F234.md), and that setting `always` first avoids any problem.",
+      "depends_on": [
+        "F242"
+      ],
+      "verify": "just quick && scripts/test-docs-m9.sh && scripts/test-docs-threat-model.sh && scripts/test-docs-api.sh && scripts/test-e2e-catalog.sh && scripts/test-docs-readme.sh && DOC=docs/release-notes-v0.11.0.md scripts/test-docs-release-notes.sh && cargo test -p custodio-cli --test help --locked",
+      "passes": true
+    },
+    {
+      "id": "F244",
+      "title": "The manual acceptance steps and forms for M9",
+      "description": "SPEC Design 6 and acceptance 14–17. docs/manual-acceptance.md gains the steps and forms for GNOME on Fedora 44 with native Firefox and a D-Bus client (`busctl` or `gdbus`, `Sign` and `SignBatch` of three hashes, the signatures verified) (14), KDE Plasma on Bazzite with the Flatpak Firefox (15), the `15s` policy at client.badssl.com with the number of dialogs and of journal entries marked as made without asking (16), and the document review (17); each form records the versions and the line on the screen that shows the result. A new `scripts/test-docs-manual-m9.sh` runs every `console` block of the new sections against fixtures and stand-ins, with negative controls on broken copies of the page; the M7 and M8 tests still pass.",
+      "depends_on": [
+        "F243"
+      ],
+      "verify": "just quick && scripts/test-docs-manual-m9.sh && scripts/test-docs-manual-m8.sh && scripts/test-docs-manual-m7.sh",
+      "passes": true
+    },
+    {
+      "id": "F245",
+      "title": "Checkpoint and last automated feature: the whole milestone",
+      "description": "Every full suite on the whole milestone, code and documents: `just check`, the API contract, the fuzz smoke runs, memory safety, `just e2e` on every target, the package gates, the coverage and CRAP gate, and the VM suite in both modes (the batch time case included). A failure found here is fixed in this feature.",
+      "depends_on": [
+        "F228",
+        "F230",
+        "F231",
+        "F232",
+        "F233",
+        "F234",
+        "F235",
+        "F236",
+        "F237",
+        "F238",
+        "F239",
+        "F240",
+        "F241",
+        "F242",
+        "F243",
+        "F244"
+      ],
+      "verify": "just check && just api-contract && just fuzz-smoke && just memory-safety && just e2e && just package-gates && just coverage-gate && just e2e-vm full && just e2e-vm lacking",
+      "passes": true
+    },
+    {
+      "id": "F246",
+      "title": "By hand: GNOME on Fedora 44, who asks, a batch, and the `15s` policy in native Firefox",
+      "description": "SPEC acceptance 14, with labvm `fedora44`, following docs/manual-acceptance.md: signing from native Firefox at client.badssl.com and from a D-Bus client (`busctl` or `gdbus`, `Sign` and `SignBatch` of three hashes), the person reads in each dialog the program and the key; the batch dialog says 3 and its title as the program's words, and the three signatures verify. The form records the versions, Firefox's process name as shown, and the line on the screen of each result. The filled form is committed.\n\nSPEC acceptance 16, following docs/manual-acceptance.md: with a `15s` key, loading client.badssl.com asks once when the page loads within the time; a reload after the 15 seconds asks again; with the key set back to `always`, every signature asks. The person records the number of dialogs and of journal entries marked as made without asking, which also confirms or changes the 6-signature count. The filled form is committed.",
+      "depends_on": [
+        "F245"
+      ],
+      "manual": true,
+      "passes": true
+    },
+    {
+      "id": "F247",
+      "title": "By hand: KDE Plasma on Bazzite with the Flatpak Firefox reads who asks",
+      "description": "SPEC acceptance 15, following docs/manual-acceptance.md: the same as F246 on Bazzite with KDE's agent and the Flathub Firefox (the dialog names the Flatpak app). The filled form, with the versions and the line on the screen of each result, is committed.",
+      "depends_on": [
+        "F245"
+      ],
+      "manual": true,
+      "passes": true
+    },
+    {
+      "id": "F248",
+      "title": "By hand: the threat model, API, audit page and reworded rules read against the spec",
+      "description": "SPEC acceptance 17: a person checks docs/threat-model.md, docs/api.md, docs/audit.md and the reworded rules in CLAUDE.md against SPEC.md's threat model, and records each place they differ. The filled form is committed.",
+      "depends_on": [
+        "F245"
+      ],
+      "manual": true,
+      "passes": true
+    }
+  ]
+}

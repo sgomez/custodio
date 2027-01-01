@@ -41,6 +41,8 @@ mod dbus;
 mod delete;
 #[path = "delete_audit.rs"]
 mod delete_audit;
+#[path = "dialog_details.rs"]
+mod dialog_details;
 #[path = "errors.rs"]
 mod errors;
 #[path = "import.rs"]
@@ -61,16 +63,26 @@ mod owners;
 mod peer_label;
 #[path = "policy.rs"]
 mod policy;
+#[path = "policy_methods.rs"]
+mod policy_methods;
+#[path = "policy_store.rs"]
+mod policy_store;
 #[path = "polkit.rs"]
 mod polkit;
 #[path = "purge.rs"]
 mod purge;
+#[path = "remembered_sign.rs"]
+mod remembered_sign;
 #[path = "replace.rs"]
 mod replace;
 #[path = "replace_audit.rs"]
 mod replace_audit;
 #[path = "sign.rs"]
 mod sign;
+#[path = "sign_batch.rs"]
+mod sign_batch;
+#[path = "sign_batch_audit.rs"]
+mod sign_batch_audit;
 #[path = "sign_kinds.rs"]
 mod sign_kinds;
 #[path = "snap_socket_dir.rs"]

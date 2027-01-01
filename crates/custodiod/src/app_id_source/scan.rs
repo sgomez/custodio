@@ -33,7 +33,7 @@ pub(super) fn pid_from_fdinfo(info: &[u8]) -> Option<u32> {
 }
 
 /// The pid of a process, read from `/proc/self/fdinfo/<fd>` of its pidfd.
-pub(super) fn read_pid(pidfd: BorrowedFd<'_>) -> Option<u32> {
+pub(crate) fn read_pid(pidfd: BorrowedFd<'_>) -> Option<u32> {
     use std::os::fd::AsRawFd;
     let proc = std::fs::File::open("/proc/self/fdinfo").ok()?;
     let file = open_regular(&proc, pidfd.as_raw_fd().to_string()).ok()?;

@@ -2,8 +2,9 @@ use std::future::{Future, ready};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
-use crate::audit::{FailingSink, MemorySink};
+use crate::audit::{AuditMechanism, Entry, FailingSink, MemorySink};
 use crate::credentials::CredentialsError;
+use crate::dialog::message::Details;
 use crate::import::{KeyKind, import_p12};
 use crate::store::{Record, StoreError};
 
@@ -13,7 +14,12 @@ pub(super) struct Counting {
 }
 
 impl Authorizer for Counting {
-    fn authorize(&self, _: &str, _: &str) -> impl Future<Output = Result<(), AuthError>> + Send {
+    fn authorize(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Details,
+    ) -> impl Future<Output = Result<(), AuthError>> + Send {
         self.calls.fetch_add(1, Ordering::SeqCst);
         ready((self.result)())
     }

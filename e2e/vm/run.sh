@@ -143,7 +143,7 @@ cp -- "$deb_next" "$stage/pkg-next/"
 tar -C e2e --exclude=__pycache__ -cf - . | { mkdir "$stage/e2e" && tar -C "$stage/e2e" -xf -; }
 tar -C e2e/targets/debian13 -cf - . | tar -C "$stage/e2e-target" -xf -
 cp -- "$stage/e2e/vm/cases.list" "$stage/e2e-target/cases.list"
-cp -- docs/audit.md "$stage/e2e-docs/"
+cp -- docs/audit.md docs/api.md "$stage/e2e-docs/"
 cp -- scripts/check-no-plaintext.sh scripts/check_no_plaintext.py "$stage/e2e-noplain/scripts/"
 cp -- crates/custodiod/src/app_id_source.rs "$stage/e2e-src/"
 tar --owner=0 --group=0 --numeric-owner -C "$stage" -cf "$tmp/payload.tar" pkg pkg-next e2e e2e-target e2e-docs e2e-noplain e2e-src || die "packing the payload failed"
@@ -214,15 +214,15 @@ declare -A grp=()
 while read -r name secs; do
     case $name in
     install | service | import) setup=$((setup + secs)) ;;
-    snap | vm-fingerprint | vm-memory | sign | noplain | pcr | fallback | tpmclear | upgrade)
+    snap | vm-fingerprint | vm-memory | vm-batch | sign | noplain | pcr | fallback | tpmclear | upgrade)
         case $name in
-        snap) pat='^snap-' ;; vm-fingerprint) pat='^vm-fingerprint-' ;; sign) pat='^sign-' ;; noplain) pat='^noplain-' ;; pcr) pat='^pcr-' ;; fallback) pat='^fallback-' ;;
+        snap) pat='^snap-' ;; vm-fingerprint) pat='^vm-fingerprint-' ;; vm-batch) pat='^vm-batch-' ;; sign) pat='^sign-' ;; noplain) pat='^noplain-' ;; pcr) pat='^pcr-' ;; fallback) pat='^fallback-' ;;
         tpmclear) pat='^tpm-clear-' ;; upgrade) pat='^upgrade-kinds-' ;;
         esac
         ! grep -q "$pat" <<< "$selection" || grp[$name]=$((${grp[$name]:-0} + secs)) ;;
     esac
 done < <(sed -n 's/^E2E-PHASE \([^ ]*\) \([0-9]*\)$/\1 \2/p' "$guest_out")
-for name in snap vm-fingerprint vm-memory sign noplain pcr fallback tpmclear upgrade; do [ -z "${grp[$name]:-}" ] || steps+=("$name=${grp[$name]}"); done
+for name in snap vm-fingerprint vm-memory vm-batch sign noplain pcr fallback tpmclear upgrade; do [ -z "${grp[$name]:-}" ] || steps+=("$name=${grp[$name]}"); done
 steps+=("setup=$setup")
 t0=$SECONDS
 [ "$rc" -eq 0 ] || die "the guest run failed with status $rc (see $log)"

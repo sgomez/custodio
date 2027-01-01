@@ -10,8 +10,13 @@ use crate::app_id::AppIdOutcome;
 use crate::audit::{AuditSink, Caller, Outcome, PeerLabel};
 use crate::creds::Credentials;
 use crate::dbus::{audit_parts, parse_sign_request, record_sign, sign_entry, sign_with_record};
+use crate::dialog::clean;
+use crate::dialog::message::{Operation, Program, details};
 use crate::error::ServiceError;
 use crate::polkit::{ACTION_ID, AuthError, ProcessAuthorizer, process_has_exited};
+use crate::program::snap_program;
+use crate::remembered::{Remembered, Subject, identity_of};
+use crate::store::Policy;
 use crate::store::{KeyStore, StoreError};
 use crate::tpm::TpmAccess;
 
@@ -22,6 +27,8 @@ pub struct Signing {
     pub sink: Arc<dyn AuditSink>,
     pub key_creds: Option<Arc<dyn Credentials>>,
     pub tpm: Arc<dyn TpmAccess>,
+    /// The remembered approvals, shared with the bus service: one table for both.
+    pub remembered: Arc<Remembered>,
 }
 
 /// One admitted connection: everything the kernel said about its peer, and nothing the peer said.
@@ -60,31 +67,11 @@ impl Session {
             Err(StoreError::NotFound) => return Err(ServiceError::NoSuchKey),
             other => other.map_err(|e| ServiceError::from(&e)),
         };
+        if let Ok(record) = &key {
+            crate::audit::report_policy_fallback(signing.sink.as_ref(), record);
+        }
         let kind = key.as_ref().ok().map(crate::store::Record::kind);
-        let (outcome, result) = match self.authorize(signing).await {
-            Ok(()) => {
-                let signed = key.and_then(|record| {
-                    sign_with_record(
-                        signing.tpm.as_ref(),
-                        signing.key_creds.as_deref(),
-                        &record,
-                        request.mechanism,
-                        data,
-                    )
-                });
-                let outcome = if signed.is_ok() {
-                    Outcome::Signed
-                } else {
-                    Outcome::SigningFailed
-                };
-                (outcome, signed)
-            }
-            Err(AuthError::Denied) => (Outcome::Denied, Err(ServiceError::PolkitDenied)),
-            Err(AuthError::BadSender | AuthError::Unavailable(_)) => (
-                Outcome::AuthorizationUnavailable,
-                Err(ServiceError::AuthorizationUnavailable),
-            ),
-        };
+        let (outcome, result, unasked) = self.attempt(signing, key, &request, data).await;
         let caller = Caller {
             uid: self.uid,
             pid: self.pid,
@@ -97,18 +84,91 @@ impl Session {
             &result,
         )
         .with_socket_peer(self.label.clone());
+        let entry = if unasked {
+            entry.with_remembered()
+        } else {
+            entry
+        };
         record_sign(&signing.sink, entry, result).await
+    }
+
+    /// Polkit, then the signature. A `15s` key of a peer on pidfs goes through the remembered approval (the same
+    /// table as the bus): the peer's pidfd gives the identity. Returns the outcome, the reply and whether the
+    /// signature was made without asking.
+    async fn attempt(
+        &self,
+        signing: &Signing,
+        key: Result<crate::store::Record, ServiceError>,
+        request: &crate::dbus::SignRequest,
+        data: &[u8],
+    ) -> (Outcome, Result<Vec<u8>, ServiceError>, bool) {
+        let sign = |record: &crate::store::Record| {
+            sign_with_record(
+                signing.tpm.as_ref(),
+                signing.key_creds.as_deref(),
+                record,
+                request.mechanism,
+                data,
+            )
+        };
+        if let Ok(record) = &key
+            && record.policy() == Policy::Fifteen
+            && let Some(identity) = identity_of(self.pidfd.as_fd())
+        {
+            let subject = Subject {
+                identity,
+                uid: self.uid,
+                owner: self.uid,
+                key: request.id.clone(),
+            };
+            let ran = signing
+                .remembered
+                .run(
+                    &subject,
+                    &self.pidfd,
+                    || self.authorize(signing, &request.id, Operation::SignRemembered),
+                    || sign(record),
+                )
+                .await;
+            return (ran.outcome, ran.result, ran.unasked);
+        }
+        match self.authorize(signing, &request.id, Operation::Sign).await {
+            Ok(()) => {
+                let signed = key.and_then(|record| sign(&record));
+                let outcome = if signed.is_ok() {
+                    Outcome::Signed
+                } else {
+                    Outcome::SigningFailed
+                };
+                (outcome, signed, false)
+            }
+            Err(AuthError::Denied) => (Outcome::Denied, Err(ServiceError::PolkitDenied), false),
+            Err(AuthError::BadSender | AuthError::Unavailable(_)) => (
+                Outcome::AuthorizationUnavailable,
+                Err(ServiceError::AuthorizationUnavailable),
+                false,
+            ),
+        }
     }
 
     /// One polkit question about the peer's process. A peer that has exited is not asked about: its pidfd names
     /// nothing any more.
-    async fn authorize(&self, signing: &Signing) -> Result<(), AuthError> {
+    async fn authorize(
+        &self,
+        signing: &Signing,
+        id: &str,
+        operation: fn(Option<clean::KeyId>) -> Operation,
+    ) -> Result<(), AuthError> {
         if process_has_exited(self.pidfd.as_fd()) {
             return Err(AuthError::Unavailable("the peer has exited".to_owned()));
         }
+        // The snap socket looks up no Flatpak app-id and reads no `comm`: only its label can name the caller.
+        let program =
+            snap_program(Some(self.label.as_str().as_bytes())).unwrap_or(Program::Unknown);
+        let details = details(&program, &operation(clean::key_id(id)));
         signing
             .authorizer
-            .authorize_process(self.pidfd.as_fd(), self.uid, ACTION_ID)
+            .authorize_process(self.pidfd.as_fd(), self.uid, ACTION_ID, &details)
             .await
     }
 }

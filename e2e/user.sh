@@ -13,7 +13,7 @@ echo deny > "$E2E_DIR/mode"
 python3 -I /e2e/agent.py > "$E2E_DIR/agent.log" 2>&1 &
 agent=$!
 trap 'kill $agent 2>/dev/null || true' EXIT
-for _ in $(seq 50); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
+for _ in $(seq 300); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
 grep -q registered "$E2E_DIR/agent.log" || { cat "$E2E_DIR/agent.log" >&2; fail "the agent did not register"; }
 
 requests() { wc -l < "$E2E_DIR/requests"; }

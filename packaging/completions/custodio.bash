@@ -66,25 +66,42 @@ _custodio() {
         if [[ $cur == -* ]]; then
             _custodio_words "-h --help" "$cur"
         else
-            _custodio_words "import list delete setup doctor" "$cur"
+            _custodio_words "import list delete confirm setup doctor" "$cur"
         fi
         return
     fi
 
     if [[ $cur == -* && $prev != -- ]]; then
         case $cmd in
-            import) _custodio_words "--id -h --help" "$cur" ;;
+            import) _custodio_words "--id --confirm -h --help" "$cur" ;;
             setup) _custodio_setup_options "$cur" ;;
             list) _custodio_words "-v --verbose -h --help" "$cur" ;;
-            delete | doctor) _custodio_words "-h --help" "$cur" ;;
+            delete | confirm | doctor) _custodio_words "-h --help" "$cur" ;;
         esac
         return
     fi
 
     case $cmd in
         import)
-            # `--id` names a new key: nothing to complete.
-            [[ $prev == --id ]] || _custodio_files "$cur"
+            # `--id` names a new key: nothing to complete. `--confirm=` takes `15s` (bash splits at the `=`).
+            if [[ $prev == = && ${COMP_WORDS[COMP_CWORD - 2]-} == --confirm ]]; then
+                _custodio_words "15s" "$cur"
+            elif [[ $cur == = && $prev == --confirm ]]; then
+                COMPREPLY=("=15s")
+            else
+                [[ $prev == --id ]] || _custodio_files "$cur"
+            fi
+            ;;
+        confirm)
+            # The key id, then the policy; an optional `--` first.
+            local i n=0
+            for ((i = 2; i < COMP_CWORD; i++)); do
+                [[ ${COMP_WORDS[i]} == -- ]] || ((n++))
+            done
+            case $n in
+                0) _custodio_key_ids "$cur" ;;
+                1) _custodio_words "15s always" "$cur" ;;
+            esac
             ;;
         list | delete)
             # One key id, after the options (`-v` for list) and an optional `--`.

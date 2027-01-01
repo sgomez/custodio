@@ -41,6 +41,7 @@ impl ProcessAuthorizer for Counting {
         _pidfd: BorrowedFd<'a>,
         _uid: u32,
         _action: &'a str,
+        _details: &'a custodiod::dialog::message::Details,
     ) -> BoxFuture<'a, Result<(), AuthError>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Ok(()) })
@@ -83,6 +84,7 @@ impl Rig {
             sink: Arc::clone(&sink) as Arc<dyn AuditSink>,
             key_creds: Some(creds),
             tpm: Arc::new(NoTpm),
+            remembered: custodiod::remembered::Remembered::new(),
         };
         let service = Service::new(store, Arc::new(|_| {}))
             .with_signing(signing)
@@ -162,13 +164,15 @@ const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
 const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
 
+// One table of every call the socket must refuse, so it is long.
+#[allow(clippy::too_many_lines)]
 #[test]
 fn other_methods_are_unknown() -> TestResult {
     let rig = Rig::start()?;
     let before = rig.store_snapshot()?;
     let connection = rig.client()?;
     let p12 = (vec![1_u8, 2, 3], "id", "password");
-    let cases: [(&str, &str, &str, String); 8] = [
+    let cases: [(&str, &str, &str, String); 10] = [
         (
             OBJECT_PATH,
             BUS_NAME,
@@ -192,6 +196,24 @@ fn other_methods_are_unknown() -> TestResult {
                 "ReplaceCertificate",
                 &("k", vec![1_u8]),
             )?,
+        ),
+        (
+            OBJECT_PATH,
+            BUS_NAME,
+            "SetKeyPolicy",
+            error_of(
+                &connection,
+                OBJECT_PATH,
+                BUS_NAME,
+                "SetKeyPolicy",
+                &("k", "always"),
+            )?,
+        ),
+        (
+            OBJECT_PATH,
+            BUS_NAME,
+            "KeyPolicy",
+            error_of(&connection, OBJECT_PATH, BUS_NAME, "KeyPolicy", &("k",))?,
         ),
         (
             OBJECT_PATH,
@@ -237,6 +259,8 @@ fn other_methods_are_unknown() -> TestResult {
         ),
     ];
     let expected = [
+        UNKNOWN_METHOD,
+        UNKNOWN_METHOD,
         UNKNOWN_METHOD,
         UNKNOWN_METHOD,
         UNKNOWN_METHOD,

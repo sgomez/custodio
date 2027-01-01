@@ -61,6 +61,7 @@ pub struct Call {
     pub fd_pid: Option<u32>,
     pub action: String,
     pub flags: u32,
+    pub details: HashMap<String, String>,
 }
 
 pub struct FakePolkit {
@@ -91,7 +92,7 @@ impl FakePolkit {
         flags: u32,
         cancellation_id: String,
     ) -> zbus::fdo::Result<(bool, bool, HashMap<String, String>)> {
-        let _ = (details, cancellation_id);
+        let _ = cancellation_id;
         // real polkit reads `uid` as an int32 and ignores any other type
         let uid = subject
             .1
@@ -115,6 +116,7 @@ impl FakePolkit {
                 fd_pid,
                 action: action_id,
                 flags,
+                details,
             });
         let answer = self
             .script

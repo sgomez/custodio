@@ -235,6 +235,7 @@ impl Svc {
                     answer: answer.clone(),
                     asked,
                     requests: requests.clone(),
+                    details: Arc::default(),
                     hold: Arc::default(),
                     hook: Arc::default(),
                 },

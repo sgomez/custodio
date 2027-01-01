@@ -66,19 +66,40 @@ impl CallerCredentials for Switch {
 }
 
 #[derive(Clone, Default)]
-pub struct CountingPolkit(Arc<Mutex<Vec<String>>>);
+pub struct CountingPolkit(Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<String>>>);
+
+impl CountingPolkit {
+    /// From now on polkit refuses the actions whose id ends with `suffix`.
+    pub fn deny(&self, suffix: &str) {
+        self.1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(suffix.to_owned());
+    }
+}
 
 impl Authorizer for CountingPolkit {
     fn authorize(
         &self,
         _sender: &str,
         action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(action.to_owned());
-        std::future::ready(Ok(()))
+        let denied = self
+            .1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|s| action.ends_with(s.as_str()));
+        std::future::ready(if denied {
+            Err(AuthError::Denied)
+        } else {
+            Ok(())
+        })
     }
 }
 
@@ -219,6 +240,7 @@ impl Rig {
         let file = self.dir.path().join(format!("{id}.p12"));
         std::fs::write(&file, p12)?;
         let args = ImportArgs {
+            confirm: false,
             file,
             id: id.to_owned(),
         };
@@ -350,7 +372,7 @@ pub fn rows(stdout: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The row a key must have: id, type, kind, short subject and the day of its end of validity.
+/// The row a key must have: id, type, kind, policy (a new key asks every time), short subject and the day of its end of validity.
 #[must_use]
 pub fn expected_row(k: &KeyEntry) -> Vec<String> {
     use custodio_cli::cert_text::{escape, fields};
@@ -359,6 +381,7 @@ pub fn expected_row(k: &KeyEntry) -> Vec<String> {
         escape(&k.id),
         escape(&k.key_type),
         escape(k.kind.wire()),
+        "always".to_owned(),
         f.subject_short,
         f.not_after.split('T').next().unwrap_or_default().to_owned(),
     ]

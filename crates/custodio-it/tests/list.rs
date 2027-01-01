@@ -65,9 +65,9 @@ fn several_keys_show_their_own_id_type_subject_and_end_of_validity() -> TestResu
     );
     let recert = fields(P256_RECERT);
     let ec = &rows(&listed.stdout)[0];
-    assert_eq!(ec[3], recert.subject_short, "the new certificate's subject");
+    assert_eq!(ec[4], recert.subject_short, "the new certificate's subject");
     assert!(
-        recert.not_after.starts_with(&ec[4]),
+        recert.not_after.starts_with(&ec[5]),
         "the new certificate's end"
     );
     assert!(ends_with_note(&listed.stdout), "{}", listed.stdout);
@@ -167,7 +167,7 @@ fn two_uids_see_only_their_own_keys_even_with_the_same_id() -> TestResult {
     );
     assert!(ends_with_note(&a.stdout) && ends_with_note(&b.stdout));
     // The same id, two people: each row is the certificate of that person's own key.
-    assert_ne!(rows(&a.stdout)[1][3], rows(&b.stdout)[0][3]);
+    assert_ne!(rows(&a.stdout)[1][4], rows(&b.stdout)[0][4]);
     let asked_before_truth = rig.polkit_calls();
     rig.as_uid(UID_A);
     assert_eq!(
@@ -193,27 +193,59 @@ fn two_uids_see_only_their_own_keys_even_with_the_same_id() -> TestResult {
 }
 
 #[test]
-fn list_makes_exactly_one_call_list_keys_without_arguments() -> TestResult {
+fn list_makes_one_list_keys_call_and_one_read_only_key_policy_call_per_key() -> TestResult {
     let rig = Rig::start(true)?;
     rig.import("ec", P256_P12)?;
     let imports = rig.calls(1).len();
     let listed = rig.list();
     assert_eq!(listed.status, 0);
-    let all = rig.calls(imports + 1);
+    let all = rig.calls(imports + 2);
     let calls: Vec<_> = all[imports..]
         .iter()
         .filter(|c| c.0 == BUS_NAME || c.3 == "ListKeys" || c.1 == OBJECT_PATH)
         .cloned()
         .collect();
-    let want = (
-        BUS_NAME.to_owned(),
-        OBJECT_PATH.to_owned(),
-        BUS_NAME.to_owned(),
-        "ListKeys".to_owned(),
-        String::new(),
-    );
-    assert_eq!(calls, [want]);
+    let call = |member: &str, signature: &str| {
+        (
+            BUS_NAME.to_owned(),
+            OBJECT_PATH.to_owned(),
+            BUS_NAME.to_owned(),
+            member.to_owned(),
+            signature.to_owned(),
+        )
+    };
+    // The policy is read by `KeyPolicy(s)`, which asks no polkit, and never set by a list.
+    assert_eq!(calls, [call("ListKeys", ""), call("KeyPolicy", "s")]);
     // Nothing else of any kind went to polkit or the service during the list.
-    assert_eq!(all.len(), imports + 1, "{:?}", &all[imports..]);
+    assert_eq!(all.len(), imports + 2, "{:?}", &all[imports..]);
+    Ok(())
+}
+
+#[test]
+fn confirm_sets_the_policy_by_set_key_policy_and_list_then_shows_it() -> TestResult {
+    use custodio_cli::PolicySetter;
+    let rig = Rig::start(true)?;
+    rig.import("ec", P256_P12)?;
+    let polkit = rig.polkit_calls();
+    let imports = rig.calls(1).len();
+    rig.client.set_key_policy("ec", "15s")?;
+    assert_eq!(rig.polkit_calls(), polkit + 1, "setting asks polkit once");
+    let seen = rig.calls(imports + 1);
+    let set: Vec<_> = seen[imports..]
+        .iter()
+        .filter(|c| c.3 == "SetKeyPolicy")
+        .map(|c| (c.1.as_str(), c.4.as_str()))
+        .collect();
+    assert_eq!(set, [(OBJECT_PATH, "(ss)")], "{:?}", &seen[imports..]);
+    assert_eq!(rows(&rig.list().stdout)[0][3], "15s");
+    // The service's error names map to the CLI's failures.
+    assert_eq!(
+        rig.client.set_key_policy("nokey", "15s"),
+        Err(ServiceFailure::NoSuchKey)
+    );
+    assert_eq!(
+        rig.client.set_key_policy("ec", "sometimes"),
+        Err(ServiceFailure::InvalidArgs)
+    );
     Ok(())
 }

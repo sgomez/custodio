@@ -30,6 +30,7 @@ impl ProcessAuthorizer for Counting {
         _pidfd: BorrowedFd<'a>,
         _uid: u32,
         _action: &'a str,
+        _details: &'a custodiod::dialog::message::Details,
     ) -> BoxFuture<'a, Result<(), AuthError>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Err(AuthError::Unavailable("fuzz".to_owned())) })
@@ -79,6 +80,7 @@ fn world() -> &'static World {
             sink: Arc::new(MemorySink::default()) as Arc<dyn AuditSink>,
             key_creds: Some(creds),
             tpm: Arc::new(NoTpm),
+            remembered: custodiod::remembered::Remembered::new(),
         };
         let service = Service::new(store, Arc::new(|_| {}))
             .with_signing(signing)

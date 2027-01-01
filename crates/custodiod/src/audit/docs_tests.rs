@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::app_id::AppIdOutcome;
-use crate::store::Kind as StorageKind;
+use crate::store::{Kind as StorageKind, Policy, PolicyFault};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -79,6 +79,23 @@ fn operation_entries() -> Result<Vec<OperationEntry>, InvalidKeyId> {
     for o in ReplaceOutcome::all() {
         all.push(OperationEntry::replace_certificate(o, Some(CALLER), key()?).with_app_id(app()));
     }
+    for o in PolicyOutcome::all() {
+        let (old, new) = (Policy::Always, Policy::Fifteen);
+        all.push(
+            OperationEntry::change_policy(o, Some(CALLER), key()?, old, new).with_app_id(app()),
+        );
+    }
+    for o in outcomes() {
+        let batch =
+            OperationEntry::sign_batch(o, Some(CALLER), key()?, Some(AuditMechanism::Ecdsa), 3);
+        all.push(batch.with_app_id(app()));
+    }
+    let failed = OperationEntry::sign_batch(Outcome::SigningFailed, Some(CALLER), key()?, None, 3);
+    all.push(
+        failed
+            .with_storage_kind(StorageKind::Tpm)
+            .with_sign_cause(SignCause::KeyLost),
+    );
     all.push(OperationEntry::purge(Some(1000), key()?));
     Ok(all)
 }
@@ -87,6 +104,10 @@ fn operation_entries() -> Result<Vec<OperationEntry>, InvalidKeyId> {
 fn outcome_pairs(op: Operation) -> Vec<(&'static str, u8)> {
     match op {
         Operation::Sign => outcomes()
+            .iter()
+            .map(|o| (o.name(), o.priority()))
+            .collect(),
+        Operation::SignBatch => outcomes()
             .iter()
             .map(|o| (o.name(), o.priority()))
             .collect(),
@@ -99,6 +120,10 @@ fn outcome_pairs(op: Operation) -> Vec<(&'static str, u8)> {
             .map(|o| (o.name(), o.priority()))
             .collect(),
         Operation::ReplaceCertificate => ReplaceOutcome::all()
+            .iter()
+            .map(|o| (o.name(), o.priority()))
+            .collect(),
+        Operation::ChangePolicy => PolicyOutcome::all()
             .iter()
             .map(|o| (o.name(), o.priority()))
             .collect(),
@@ -127,6 +152,7 @@ fn field_names(op: Operation) -> Result<BTreeSet<&'static str>, Box<dyn Error>> 
             all.extend(names(&full(o)?));
         }
         all.extend(names(&socket_entry()?));
+        all.extend(names(&full(Outcome::Signed)?.with_remembered()));
         let failed = full(Outcome::SigningFailed)?;
         all.extend(names(&failed.with_storage_kind(StorageKind::Tpm)));
         all.extend(names(
@@ -137,6 +163,14 @@ fn field_names(op: Operation) -> Result<BTreeSet<&'static str>, Box<dyn Error>> 
         all.extend(e.fields().into_iter().map(|(n, _)| n));
     }
     Ok(all)
+}
+
+/// The fields of the policy fallback entry, for each reason.
+fn policy_fields() -> Vec<(&'static str, String)> {
+    [PolicyFault::Unknown, PolicyFault::Unreadable]
+        .into_iter()
+        .flat_map(|f| policy_entry_fields(7, "k", f))
+        .collect()
 }
 
 fn full(o: Outcome) -> Result<Entry, InvalidKeyId> {
@@ -182,6 +216,28 @@ fn every_field_name_in_the_catalog() -> TestResult {
         }
     }
     assert!(field_names(Operation::Import)?.contains("CUSTODIO_KEY_TYPE"));
+    // The policy entry is not an operation: its own fields are in both bodies and in the docs.
+    let docs = docs()?;
+    let bodies = catalog_bodies(&catalog, POLICY_FALLBACK_MESSAGE_ID);
+    assert_eq!(bodies.len(), 2, "catalog entries of the policy fallback");
+    for (name, _) in policy_fields() {
+        if matches!(
+            name,
+            "MESSAGE" | "MESSAGE_ID" | "PRIORITY" | "SYSLOG_IDENTIFIER"
+        ) {
+            continue;
+        }
+        assert!(
+            docs.contains(&token(name)) || docs.contains(name),
+            "docs lack {name}"
+        );
+        for body in &bodies {
+            assert!(
+                body.contains(&token(name)),
+                "the catalog entry lacks {name}"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -196,6 +252,8 @@ fn catalog_format() -> TestResult {
     let mut ids: Vec<_> = Operation::all().iter().map(|o| o.message_id()).collect();
     // The start-up entry for the state directory's storage is not an operation.
     ids.push(STATE_STORAGE_MESSAGE_ID);
+    // Nor is the entry for a key policy that could not be used.
+    ids.push(POLICY_FALLBACK_MESSAGE_ID);
     assert_eq!(
         entries.len(),
         2 * ids.len(),
@@ -234,7 +292,16 @@ fn every_query_uses_only_what_the_code_emits() -> TestResult {
         ops.insert(op.name());
         outcome_names.extend(outcome_pairs(op).into_iter().map(|(n, _)| n));
     }
-    let ids: BTreeSet<_> = Operation::all().iter().map(|o| o.message_id()).collect();
+    let mut ids: BTreeSet<_> = Operation::all().iter().map(|o| o.message_id()).collect();
+    ids.insert(POLICY_FALLBACK_MESSAGE_ID);
+    assert!(
+        docs.lines()
+            .map(str::trim)
+            .any(|l| l.starts_with("journalctl")
+                && l.split_whitespace()
+                    .any(|t| t == format!("MESSAGE_ID={POLICY_FALLBACK_MESSAGE_ID}"))),
+        "docs/audit.md has no query for the policy fallback entry"
+    );
     let mut seen = 0;
     for line in docs
         .lines()
@@ -259,6 +326,7 @@ fn every_query_uses_only_what_the_code_emits() -> TestResult {
                 "CUSTODIO_KEY_ID" => KeyId::new(value).is_ok(),
                 "CUSTODIO_STORAGE_KIND" => store_kinds().iter().any(|k| k.wire() == value),
                 "CUSTODIO_CAUSE" => cause_names().contains(value),
+                "CUSTODIO_REMEMBERED" => value == crate::audit::REMEMBERED_VALUE,
                 "CUSTODIO_APP_ID" => crate::app_id::validate(value.as_bytes()).is_some(),
                 "CUSTODIO_APP_ID_STATE" => {
                     ["read", "none", "undetermined"].contains(&value)

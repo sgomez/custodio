@@ -99,7 +99,7 @@ if you did step 3). Expect several dialogs for one page: Firefox signs once per 
 
 ```console
 $ custodio list
-ana  ecdsa-p256  encrypted-host  custodio test p256  2126-10-03
+ana  ecdsa-p256  encrypted-host  always  custodio test p256  2126-10-03
 
 Note: encrypted-tpm and encrypted-host keys are files that root can use while the machine runs.
 ```

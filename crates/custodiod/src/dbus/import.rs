@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use secrecy::SecretString;
 
-use super::{Custodio, ImportRequest, kind_name, parse_import_request};
+use super::{Custodio, ImportRequest, Who, kind_name, parse_import_request};
 use crate::app_id::AppIdOutcome;
 use crate::audit::{AuditKeyType, Caller, ImportCause, ImportOutcome, KeyId, OperationEntry};
 use crate::credentials::CallerCredentials;
@@ -157,7 +157,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             parse_import_request(id, p12, password).map_err(|e| ServiceError::from(&e))?;
         let key_id = KeyId::new(&id).map_err(|_| ServiceError::AuditUnavailable)?;
         let known = self.known_caller(sender).await;
-        let Some((sender, caller, pidfd)) = known else {
+        let Some((sender, caller, pidfd, label)) = known else {
             let entry =
                 OperationEntry::import(ImportOutcome::AuthorizationUnavailable, None, key_id, None);
             let result = Err(ServiceError::AuthorizationUnavailable);
@@ -167,11 +167,11 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         if id_taken(&self.store, owner, &id).map_err(|e| ServiceError::from(&e))? {
             return Err(ServiceError::KeyIdTaken);
         }
-        let app_id = self.app_id_of(pidfd.as_ref(), owner).await;
+        let who = self.who((&pidfd, &label), owner).await;
         let attempt = self
-            .authorize_and_import(sender, owner, &id, password, p12)
+            .authorize_and_import(sender, owner, &id, password, p12, &who)
             .await;
-        let entry = attempt.entry(caller, key_id, app_id);
+        let entry = attempt.entry(caller, key_id, who.app_id);
         self.finish_import(entry, owner, &id, attempt.result).await
     }
 
@@ -209,8 +209,14 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         id: &str,
         password: SecretString,
         p12: &[u8],
+        who: &Who,
     ) -> ImportAttempt {
-        match self.authorizer.authorize(sender, IMPORT_ACTION_ID).await {
+        let details = who.import_details();
+        match self
+            .authorizer
+            .authorize(sender, IMPORT_ACTION_ID, &details)
+            .await
+        {
             Ok(()) => {}
             Err(e) => {
                 let outcome = match e {

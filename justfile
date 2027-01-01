@@ -177,6 +177,8 @@ test-scripts:
     scripts/test-docs-guide.sh
     scripts/test-docs-manual-m7.sh
     scripts/test-docs-manual-m8.sh
+    scripts/test-docs-manual-m9.sh
+    scripts/test-docs-m9.sh
     scripts/test-docs-install.sh
     scripts/test-docs-readme.sh
     scripts/test-docs-install-register.sh
@@ -213,6 +215,10 @@ test-scripts:
     scripts/test-e2e-tpmslots.sh
     scripts/test-e2e-fingerprint.sh
     scripts/test-e2e-doctor.sh
+    scripts/test-e2e-dialog.sh
+    scripts/test-e2e-confirm.sh
+    scripts/test-e2e-batch.sh
+    scripts/test-e2e-vm-batch.sh
     scripts/test-e2e-flatpak.sh
     scripts/test-e2e-journalkind.sh
     scripts/test-e2e-upgradekinds.sh
@@ -246,10 +252,16 @@ fixture-seams:
     cargo build --locked -p custodio-cli --features fixture-root
     if scripts/check-fixture-seams.sh target/debug/custodio-cli 2> target/fixture-seams.err; then echo "fixture-seams: the check passed a build that has the seam" >&2; exit 1; fi
     for v in CUSTODIO_FIXTURE_ROOT CUSTODIO_FIXTURE_EUID CUSTODIO_FIXTURE_FAIL; do grep -q "$v" target/fixture-seams.err || { echo "fixture-seams: the check did not see $v in a build with the seam" >&2; exit 1; }; done
+    # F237: the same for custodiod, whose seam is the `test-seam` feature (the marker string and CUSTODIOD_TEST_SNAP_DIR).
+    cargo build --release --locked -p custodiod
+    scripts/check-fixture-seams.sh target/release/custodiod
+    cargo build --locked -p custodiod --features test-seam
+    if scripts/check-fixture-seams.sh target/debug/custodiod 2> target/fixture-seams-custodiod.err; then echo "fixture-seams: the check passed a custodiod that has the seam" >&2; exit 1; fi
+    for v in CUSTODIOD_TEST_SNAP_DIR custodiod-test-seam-marker; do grep -q -- "$v" target/fixture-seams-custodiod.err || { echo "fixture-seams: the check did not see $v in a custodiod with the seam" >&2; exit 1; }; done
 
-# The exposure of the service is not above M5's 0.7 (tenths of the 0-10 score of `systemd-analyze security`: 7; lower is safer). F170 measured
-# `PrivateUsers=identity` at 0.7 and `no` at 0.8, so the uid route cannot be paid for by loosening something else.
-security-ceiling unit="data/custodio.service" ceiling="7":
+# The exposure of the service is not above 0.8 (tenths of the 0-10 score of `systemd-analyze security`: 8; lower is safer). M5's 0.7 became 0.8 when F233
+# loosened ProtectProc to `default` (docs/decisions.md); `PrivateUsers=no` on top of it is 1.0, so nothing else can be loosened.
+security-ceiling unit="data/custodio.service" ceiling="8":
     systemd-analyze security --offline=yes --no-pager --threshold={{ceiling}} {{unit}} | tail -n 1
 
 # The tmpfiles entry and the socket unit are exactly the Firefox ones (the only snap), and nothing makes a RuntimeDirectory=.
@@ -260,7 +272,7 @@ snap-sockets:
 socket-dir-override:
     scripts/check-test-socket-dir.sh
 
-# The unit keeps ProtectProc=invisible, ProcSubset=pid, PrivateUsers=identity, PrivateDevices=yes and the F109 TPM access and F214's LimitCORE=0 and MemorySwapMax=0 (each once, no raw TPM node, no TCTI override), so the
+# The unit keeps ProtectProc=default (F233), ProcSubset=pid, PrivateUsers=identity, PrivateDevices=yes and the F109 TPM access and F214's LimitCORE=0 and MemorySwapMax=0 (each once, no raw TPM node, no TCTI override), so the
 # pidfd cross-check is not paid for by loosening the unit.
 unit-hardening:
     scripts/check-unit-hardening.sh
@@ -342,10 +354,14 @@ mutants *args:
     #!/usr/bin/env bash
     set -uo pipefail
     # cargo-mutants does not create the parent of --output, missing on a fresh checkout. It copies the tree once per
-    # job into TMPDIR and builds there: under target/, not in /tmp, which is small. The tests keep the caller's
-    # TMPDIR: a socket path under target/ is longer than SUN_LEN.
+    # job into TMPDIR and builds there: under target/, not in /tmp, which is small. The tests get a directory in the
+    # caller's TMPDIR (a socket path under target/ is longer than SUN_LEN), removed at the end: the tests killed when a
+    # mutant is caught leave millions of files, and `creds::no_plaintext_outside_memory` walks them all in `coverage`.
     mkdir -p target/mutants-tmp
-    printf '[env]\nTMPDIR = { value = "%s", force = true }\n' "${TMPDIR:-/tmp}" > target/mutants-env.toml
+    tests_tmp=$(mktemp -d "${TMPDIR:-/tmp}/m.XXXXXX") || exit 1
+    chmod 755 "$tests_tmp" # the creds tests reach a socket in it as another uid
+    trap 'chmod -R u+rwX "$tests_tmp" 2>/dev/null; rm -rf "$tests_tmp"' EXIT
+    printf '[env]\nTMPDIR = { value = "%s", force = true }\n' "$tests_tmp" > target/mutants-env.toml
     export TMPDIR="$PWD/target/mutants-tmp"
     export NEXTEST_PROFILE=mutants # .config/nextest.toml
     # A wedged cargo build otherwise hangs the run: the test timeout does not cover builds.
@@ -353,13 +369,13 @@ mutants *args:
     # MUTANTS_ITERATE=1 skips mutants a previous run caught or found unviable; valid while src/ is unchanged.
     [ "${MUTANTS_ITERATE:-}" = 1 ] && extra+=(--iterate)
     status=0
-    cargo mutants -p custodiod --file crates/custodiod/src/app_id.rs --file crates/custodiod/src/app_id_source.rs --file crates/custodiod/src/app_id_source/bounded.rs --file crates/custodiod/src/app_id_source/guarded.rs --file crates/custodiod/src/app_id_source/limiter.rs --file crates/custodiod/src/app_id_source/scan.rs --file crates/custodiod/src/polkit.rs --file crates/custodiod/src/dbus.rs --file crates/custodiod/src/dbus/list.rs --file crates/custodiod/src/dbus/import.rs --file crates/custodiod/src/import.rs --file crates/custodiod/src/import/choice.rs --file crates/custodiod/src/import/protect.rs --file crates/custodiod/src/dbus/delete.rs --file crates/custodiod/src/dbus/delete_state.rs --file crates/custodiod/src/dbus/replace.rs --file crates/custodiod/src/dbus/sign_kind.rs --file crates/custodiod/src/store.rs --file crates/custodiod/src/store/error.rs --file crates/custodiod/src/store/files.rs --file crates/custodiod/src/store/kind.rs --file crates/custodiod/src/store/legacy.rs --file crates/custodiod/src/store/record.rs --file crates/custodiod/src/audit.rs --file crates/custodiod/src/audit/wire.rs --file crates/custodiod/src/audit/journal.rs --file crates/custodiod/src/audit/memory.rs --file crates/custodiod/src/audit/operation.rs --file crates/custodiod/src/audit/cause.rs --file crates/custodiod/src/credentials.rs --file crates/custodiod/src/creds.rs --file crates/custodiod/src/creds/systemd.rs --file crates/custodiod/src/creds/header.rs --file crates/custodiod/src/offload.rs --file crates/custodiod/src/startup.rs --file crates/custodiod/src/storage.rs --file crates/custodiod/src/audit/storage.rs --file crates/custodiod/src/snap_socket.rs --file crates/custodiod/src/snap_socket/peer.rs --file crates/custodiod/src/snap_socket/keys.rs --file crates/custodiod/src/snap_socket/sign.rs --file crates/custodiod/src/snap_socket/limits.rs --file crates/custodiod/src/audit/transport.rs --file crates/custodiod/src/peer_label.rs --file crates/custodiod/src/error.rs --file crates/custodiod/src/tpm.rs --file crates/custodiod/src/tpm/blob.rs --file crates/custodiod/src/tpm/classify.rs --file crates/custodiod/src/tpm/esys.rs --file crates/custodiod/src/tpm/esys/primary.rs --file crates/custodiod/src/tpm/import.rs --file crates/custodiod/src/tpm/sign.rs --file crates/custodiod/src/tpm/sign/block.rs --file crates/custodiod/src/tpm/sign/check.rs --file crates/custodiod/src/tpm/esys/signing.rs --file crates/custodiod/src/tpm/key.rs --file crates/custodiod/src/tpm/list.rs --file crates/custodiod/src/tpm/open.rs --file crates/custodiod/src/tpm/wrap.rs --no-shuffle --colors never --output target/mutants "${extra[@]}" "$@" || status=1
+    cargo mutants -p custodiod --file crates/custodiod/src/app_id.rs --file crates/custodiod/src/dialog/clean.rs --file crates/custodiod/src/dialog/message.rs --file crates/custodiod/src/app_id_source.rs --file crates/custodiod/src/app_id_source/bounded.rs --file crates/custodiod/src/app_id_source/guarded.rs --file crates/custodiod/src/app_id_source/limiter.rs --file crates/custodiod/src/app_id_source/scan.rs --file crates/custodiod/src/polkit.rs --file crates/custodiod/src/dbus.rs --file crates/custodiod/src/dbus/list.rs --file crates/custodiod/src/dbus/import.rs --file crates/custodiod/src/import.rs --file crates/custodiod/src/import/choice.rs --file crates/custodiod/src/import/protect.rs --file crates/custodiod/src/dbus/delete.rs --file crates/custodiod/src/dbus/delete_state.rs --file crates/custodiod/src/dbus/replace.rs --file crates/custodiod/src/dbus/who.rs --file crates/custodiod/src/dbus/policy.rs --file crates/custodiod/src/dbus/request.rs --file crates/custodiod/src/dbus/sign_kind.rs --file crates/custodiod/src/dbus/sign_batch.rs --file crates/custodiod/src/dbus/entry.rs --file crates/custodiod/src/store.rs --file crates/custodiod/src/store/error.rs --file crates/custodiod/src/store/files.rs --file crates/custodiod/src/store/kind.rs --file crates/custodiod/src/store/legacy.rs --file crates/custodiod/src/store/record.rs --file crates/custodiod/src/store/policy.rs --file crates/custodiod/src/store/rewrite.rs --file crates/custodiod/src/audit/operation_outcomes.rs --file crates/custodiod/src/audit/operation_results.rs --file crates/custodiod/src/audit/outcome.rs --file crates/custodiod/src/audit.rs --file crates/custodiod/src/audit/wire.rs --file crates/custodiod/src/audit/journal.rs --file crates/custodiod/src/audit/memory.rs --file crates/custodiod/src/audit/operation.rs --file crates/custodiod/src/audit/cause.rs --file crates/custodiod/src/credentials.rs --file crates/custodiod/src/creds.rs --file crates/custodiod/src/creds/systemd.rs --file crates/custodiod/src/creds/header.rs --file crates/custodiod/src/offload.rs --file crates/custodiod/src/startup.rs --file crates/custodiod/src/storage.rs --file crates/custodiod/src/audit/storage.rs --file crates/custodiod/src/audit/policy.rs --file crates/custodiod/src/audit/error.rs --file crates/custodiod/src/snap_socket.rs --file crates/custodiod/src/snap_socket/peer.rs --file crates/custodiod/src/snap_socket/keys.rs --file crates/custodiod/src/snap_socket/sign.rs --file crates/custodiod/src/snap_socket/limits.rs --file crates/custodiod/src/audit/transport.rs --file crates/custodiod/src/peer_label.rs --file crates/custodiod/src/program.rs --file crates/custodiod/src/remembered.rs --file crates/custodiod/src/remembered/clock.rs --file crates/custodiod/src/remembered/identity.rs --file crates/custodiod/src/remembered/shared.rs --file crates/custodiod/src/error.rs --file crates/custodiod/src/tpm.rs --file crates/custodiod/src/tpm/blob.rs --file crates/custodiod/src/tpm/classify.rs --file crates/custodiod/src/tpm/esys.rs --file crates/custodiod/src/tpm/esys/primary.rs --file crates/custodiod/src/tpm/import.rs --file crates/custodiod/src/tpm/sign.rs --file crates/custodiod/src/tpm/sign/block.rs --file crates/custodiod/src/tpm/sign/check.rs --file crates/custodiod/src/tpm/esys/signing.rs --file crates/custodiod/src/tpm/key.rs --file crates/custodiod/src/tpm/list.rs --file crates/custodiod/src/tpm/open.rs --file crates/custodiod/src/tpm/wrap.rs --no-shuffle --colors never --output target/mutants "${extra[@]}" "$@" || status=1
     cargo mutants -p custodio-pkcs11 --file crates/custodio-pkcs11/src/composed.rs --file crates/custodio-pkcs11/src/module/mechanism.rs --file crates/custodio-pkcs11/src/backend.rs --file crates/custodio-pkcs11/src/backend/socket.rs --no-shuffle --colors never --output target/mutants-pkcs11 "${extra[@]}" "$@" || status=1
     cargo mutants -p custodio-peer --file crates/custodio-peer/src/lib.rs --no-shuffle --colors never --output target/mutants-peer "${extra[@]}" "$@" || status=1
     cargo mutants -p custodio-client --file crates/custodio-client/src/kind.rs --no-shuffle --colors never --output target/mutants-client "${extra[@]}" "$@" || status=1
     # custodio-cli: apply_owner (chown root:root), apply_label (SELinux) and restorecon_path (the absolute path of restorecon) of fingerprint_cmd.rs are only a system call each and need real root and
     # SELinux; F199 proves them on a real /etc. They are excluded by name (three functions), and nothing else is (the label step's failure path is tested).
-    cargo mutants -p custodio-cli --file crates/custodio-cli/src/storage.rs --file crates/custodio-cli/src/register_native.rs --file crates/custodio-cli/src/register_cli.rs --file crates/custodio-cli/src/register_snap.rs --file crates/custodio-cli/src/parse.rs --file crates/custodio-cli/src/help.rs --file crates/custodio-cli/src/colour.rs --file crates/custodio-cli/src/error.rs --file crates/custodio-cli/src/cert_text.rs --file crates/custodio-cli/src/list.rs --file crates/custodio-cli/src/fingerprint_decide.rs --file crates/custodio-cli/src/fingerprint_cmd.rs --file crates/custodio-cli/src/doctor_decide.rs --file crates/custodio-cli/src/doctor_later.rs --file crates/custodio-cli/src/doctor_flatpak.rs --file crates/custodio-cli/src/doctor_cmd.rs --file crates/custodio-cli/src/journald_conf.rs --file crates/custodio-cli/src/flatpak_override.rs --file crates/custodio-cli/src/flatpak_detect.rs --file crates/custodio-cli/src/flatpak_record.rs --file crates/custodio-cli/src/register_flatpak.rs --file crates/custodio-cli/src/register_flatpak_disable.rs --file crates/custodio-cli/src/register_flatpak_refresh.rs --exclude-re 'fingerprint_cmd\.rs.*(replace (apply_(owner|label)|restorecon_path)\b| in apply_(owner|label)$)' --no-shuffle --colors never --output target/mutants-cli "${extra[@]}" "$@" || status=1
+    cargo mutants -p custodio-cli --file crates/custodio-cli/src/storage.rs --file crates/custodio-cli/src/register_native.rs --file crates/custodio-cli/src/register_cli.rs --file crates/custodio-cli/src/register_snap.rs --file crates/custodio-cli/src/parse.rs --file crates/custodio-cli/src/help.rs --file crates/custodio-cli/src/colour.rs --file crates/custodio-cli/src/error.rs --file crates/custodio-cli/src/cert_text.rs --file crates/custodio-cli/src/list.rs --file crates/custodio-cli/src/confirm.rs --file crates/custodio-cli/src/fingerprint_decide.rs --file crates/custodio-cli/src/fingerprint_cmd.rs --file crates/custodio-cli/src/doctor_decide.rs --file crates/custodio-cli/src/doctor_later.rs --file crates/custodio-cli/src/doctor_flatpak.rs --file crates/custodio-cli/src/doctor_cmd.rs --file crates/custodio-cli/src/journald_conf.rs --file crates/custodio-cli/src/flatpak_override.rs --file crates/custodio-cli/src/flatpak_detect.rs --file crates/custodio-cli/src/flatpak_record.rs --file crates/custodio-cli/src/register_flatpak.rs --file crates/custodio-cli/src/register_flatpak_disable.rs --file crates/custodio-cli/src/register_flatpak_refresh.rs --exclude-re 'fingerprint_cmd\.rs.*(replace (apply_(owner|label)|restorecon_path)\b| in apply_(owner|label)$)' --no-shuffle --colors never --output target/mutants-cli "${extra[@]}" "$@" || status=1
     # A build that ran out of disk counts as "unviable", which passes: void the run instead.
     for out in target/mutants target/mutants-pkcs11 target/mutants-peer target/mutants-client target/mutants-cli; do
         if grep -rqs 'No space left on device' "$out/mutants.out/log"; then
@@ -570,7 +586,7 @@ fuzz-build:
 # expected target that `cargo fuzz list` does not report, and when no target ran. Corpus and artifacts go to a temporary
 # directory, so the local corpus is neither read nor changed. `cargo fuzz run` builds first, so the binary is never stale.
 # `expected` is overridable for the negative control: `just fuzz-smoke "a b c"`.
-fuzz-smoke expected="delete_args replace_cert_args app_id dbus_args p12_parse pkcs11_args tpm_blob cred_frame record_decode tpm_sign_input peer_label socket_message profile_index nss_modules cli_args cert_fields pam_file journald_conf flatpak_override":
+fuzz-smoke expected="delete_args replace_cert_args app_id dbus_args p12_parse pkcs11_args tpm_blob cred_frame record_decode tpm_sign_input peer_label socket_message profile_index nss_modules cli_args cert_fields pam_file journald_conf flatpak_override dialog_text":
     #!/usr/bin/env bash
     set -euo pipefail
     runs=2000

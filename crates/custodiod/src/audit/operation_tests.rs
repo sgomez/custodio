@@ -7,15 +7,15 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const C: Caller = Caller { uid: 10, pid: 20 };
 
-fn key() -> Result<KeyId, InvalidKeyId> {
+pub(super) fn key() -> Result<KeyId, InvalidKeyId> {
     KeyId::new("k9")
 }
 
-fn get(f: &[(&'static str, String)], name: &str) -> Option<String> {
+pub(super) fn get(f: &[(&'static str, String)], name: &str) -> Option<String> {
     f.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone())
 }
 
-fn literal<'a>(f: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
+pub(super) fn literal<'a>(f: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
     f.iter().map(|(n, v)| (*n, v.as_str())).collect()
 }
 
@@ -64,22 +64,34 @@ fn signing_fields_are_the_old_list_plus_the_operation() -> TestResult {
 }
 
 #[test]
-fn operation_names_are_the_five_documented_ones() {
+fn operation_names_are_the_seven_documented_ones() {
     let names: Vec<_> = Operation::all().iter().map(|o| o.name()).collect();
     assert_eq!(
         names,
-        ["sign", "import", "delete", "replace_certificate", "purge"]
+        [
+            "sign",
+            "sign_batch",
+            "import",
+            "delete",
+            "replace_certificate",
+            "change_policy",
+            "purge"
+        ]
     );
 }
 
 #[test]
 fn ids_are_32_lower_hex_and_distinct() {
     let ids: BTreeSet<_> = Operation::all().iter().map(|o| o.message_id()).collect();
-    assert_eq!(ids.len(), 5);
+    assert_eq!(ids.len(), 7);
     for id in &ids {
         assert!(id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
     }
     assert_eq!(Operation::Sign.message_id(), MESSAGE_ID);
+    assert_eq!(
+        Operation::SignBatch.message_id(),
+        "b3a7d90c5e1f4286a0c9e47d12f85b36"
+    );
     assert_eq!(
         Operation::Import.message_id(),
         "4c7163ce45d0b9faf8e7c38d098bdb22"
@@ -91,6 +103,10 @@ fn ids_are_32_lower_hex_and_distinct() {
     assert_eq!(
         Operation::ReplaceCertificate.message_id(),
         "336e0b53720a735afb179ebc7f779ed6"
+    );
+    assert_eq!(
+        Operation::ChangePolicy.message_id(),
+        "5e2c9b7d1f8a4036b9d4e7a1c3f60285"
     );
     assert_eq!(
         Operation::Purge.message_id(),
@@ -490,5 +506,42 @@ fn signing_entries_carry_the_kind_and_the_cause() -> TestResult {
     let plain = failed()?;
     assert_eq!((plain.storage_kind(), plain.cause()), (None, None));
     assert!(get(&plain.fields(), "CUSTODIO_STORAGE_KIND").is_none());
+    Ok(())
+}
+
+#[test]
+fn a_change_policy_entry_names_the_old_and_the_new_policy() -> Result<(), Box<dyn std::error::Error>>
+{
+    use crate::audit::PolicyOutcome;
+    use crate::store::Policy;
+    let caller = Caller { uid: 1000, pid: 7 };
+    for (outcome, name, priority, phrase) in [
+        (PolicyOutcome::Changed, "changed", "6", "key policy changed"),
+        (PolicyOutcome::Denied, "denied", "5", "change denied"),
+        (
+            PolicyOutcome::AuthorizationUnavailable,
+            "authorization_unavailable",
+            "4",
+            "authorization unavailable, nothing changed",
+        ),
+    ] {
+        let e = OperationEntry::change_policy(
+            outcome,
+            Some(caller),
+            key()?,
+            Policy::Always,
+            Policy::Fifteen,
+        );
+        let f = e.fields();
+        let get = |n: &str| f.iter().find(|(k, _)| *k == n).map(|(_, v)| v.as_str());
+        assert_eq!(get("CUSTODIO_OPERATION"), Some("change_policy"));
+        assert_eq!(get("CUSTODIO_OUTCOME"), Some(name));
+        assert_eq!(get("PRIORITY"), Some(priority));
+        assert_eq!(get("CUSTODIO_POLICY_OLD"), Some("always"));
+        assert_eq!(get("CUSTODIO_POLICY_NEW"), Some("15s"));
+        assert_eq!(get("CUSTODIO_TRANSPORT"), Some("bus"));
+        assert_eq!(e.policies(), Some((Policy::Always, Policy::Fifteen)));
+        assert!(e.message().contains(phrase), "{}", e.message());
+    }
     Ok(())
 }

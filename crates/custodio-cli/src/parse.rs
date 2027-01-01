@@ -28,6 +28,8 @@ pub enum Command {
     /// `list [-v] [[--] <id>]`.
     List(crate::list::ListArgs),
     Delete(String),
+    /// `confirm [--] <id> 15s|always`.
+    Confirm(String, crate::confirm::Policy),
     Register(register_native::RegisterArgs),
     Fingerprint(crate::fingerprint_cmd::Action),
     Doctor,
@@ -131,6 +133,8 @@ pub enum Wrong {
     NoValue(&'static str),
     /// An option given twice.
     Twice(&'static str),
+    /// A value that is not one of the accepted ones: what it is for, what is accepted, what was given.
+    BadValue(&'static str, &'static str, String),
 }
 
 impl Wrong {
@@ -154,6 +158,9 @@ impl fmt::Display for Wrong {
             Self::Missing(a) => write!(f, "missing {a}"),
             Self::NoValue(o) => write!(f, "{o} needs a value"),
             Self::Twice(o) => write!(f, "{o} given twice"),
+            Self::BadValue(what, wanted, got) => {
+                write!(f, "{what} must be {wanted}, not '{}'", escape(got))
+            }
         }
     }
 }
@@ -216,6 +223,23 @@ fn parse_known(name: &str, args: Vec<String>) -> Result<Command, Bad> {
             end(it)?;
             Ok(Command::Delete(id))
         }
+        "confirm" => {
+            // As for `delete`: `--` ends the options, so an id that starts with `-` can be named.
+            if it.next_if(|a| a == "--").is_none()
+                && it.peek().is_some_and(|id| id.starts_with('-'))
+            {
+                return Err(Wrong::extra(it.next().unwrap_or_default()).into());
+            }
+            let id = it.next().ok_or(Wrong::Missing(KEY_ID))?;
+            let word = it.next().ok_or(Wrong::Missing("<policy>"))?;
+            let policy = crate::confirm::Policy::from_word(&word).ok_or(Wrong::BadValue(
+                "<policy>",
+                "15s or always",
+                word,
+            ))?;
+            end(it)?;
+            Ok(Command::Confirm(id, policy))
+        }
         _ => parse_import(it).map(Command::Import),
     }
 }
@@ -225,6 +249,8 @@ fn parse_known(name: &str, args: Vec<String>) -> Result<Command, Bad> {
 pub struct ImportArgs {
     pub file: PathBuf,
     pub id: String,
+    /// `--confirm=15s`: set the policy `15s` after the import.
+    pub confirm: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -277,8 +303,19 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<ImportArgs,
 fn parse_import<I: Iterator<Item = String>>(mut it: I) -> Result<ImportArgs, Bad> {
     let mut file = None;
     let mut id = None;
+    let mut confirm = false;
     while let Some(arg) = it.next() {
-        if arg == "--id" {
+        if arg == "--confirm" || arg.starts_with("--confirm=") {
+            let Some((_, value)) = arg.split_once('=') else {
+                return Err(Wrong::NoValue("--confirm").into());
+            };
+            if value != custodio_client::POLICY_15S {
+                return Err(Wrong::BadValue("--confirm", "15s", value.to_owned()).into());
+            }
+            if std::mem::replace(&mut confirm, true) {
+                return Err(Wrong::Twice("--confirm").into());
+            }
+        } else if arg == "--id" {
             let value = it.next().ok_or(Wrong::NoValue("--id"))?;
             if id.replace(value).is_some() {
                 return Err(Wrong::Twice("--id").into());
@@ -294,7 +331,7 @@ fn parse_import<I: Iterator<Item = String>>(mut it: I) -> Result<ImportArgs, Bad
         Some(id) => id,
         None => default_id(&file).ok_or(Bad::BadId)?,
     };
-    Ok(ImportArgs { file, id })
+    Ok(ImportArgs { file, id, confirm })
 }
 
 /// File stem, if it is already a valid id (letters, digits, `_`, `-`). Nothing is rewritten.

@@ -3,7 +3,9 @@
 //! polkit has no call that tells whether an agent is registered (`docs/findings/F89.md`), so on a
 //! terminal the agent is always started, registered with `--fallback` for this process only:
 //! polkitd then prefers any agent of the session (`SPEC_DEVIATIONS.md`, F89). It is started around
-//! the one call that makes the service ask polkit, and stopped and reaped when the call returns.
+//! the one call that makes the service ask polkit, and stopped and reaped when the call returns. After a successful
+//! import the agent stays for the policy call of `import --confirm=15s`, which asks polkit again: a second agent for
+//! the same process cannot register while polkitd still holds the first (found by e2e confirm-import-two-dialogs, F239).
 
 use std::io;
 
@@ -102,6 +104,8 @@ pub struct WithAgent<I, S> {
     spawner: S,
     stdin_is_terminal: bool,
     process: Option<Process>,
+    /// The agent of a successful import, kept for the policy call that may follow; stopped when this is dropped.
+    kept: std::cell::RefCell<Option<AgentGuard>>,
 }
 
 impl<I, S: AgentSpawner> WithAgent<I, S> {
@@ -117,6 +121,7 @@ impl<I, S: AgentSpawner> WithAgent<I, S> {
             spawner,
             stdin_is_terminal,
             process,
+            kept: std::cell::RefCell::new(None),
         }
     }
 
@@ -139,8 +144,12 @@ impl<I: Importer, S: AgentSpawner> Importer for WithAgent<I, S> {
         p12: &[u8],
         password: &SecretString,
     ) -> Result<(String, Kind), ServiceFailure> {
-        let _agent = self.guard();
-        self.inner.import_p12(id, p12, password)
+        let agent = self.guard();
+        let result = self.inner.import_p12(id, p12, password);
+        if result.is_ok() {
+            *self.kept.borrow_mut() = Some(agent);
+        }
+        result
     }
 }
 
@@ -148,6 +157,14 @@ impl<I: KeyDeleter, S: AgentSpawner> KeyDeleter for WithAgent<I, S> {
     fn delete_key(&self, id: &str) -> Result<(), ServiceFailure> {
         let _agent = self.guard();
         self.inner.delete_key(id)
+    }
+}
+
+impl<I: crate::PolicySetter, S: AgentSpawner> crate::PolicySetter for WithAgent<I, S> {
+    fn set_key_policy(&self, id: &str, policy: &str) -> Result<(), ServiceFailure> {
+        let kept = self.kept.borrow_mut().take();
+        let _agent = kept.unwrap_or_else(|| self.guard());
+        self.inner.set_key_policy(id, policy)
     }
 }
 

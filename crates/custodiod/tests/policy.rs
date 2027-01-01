@@ -2,7 +2,9 @@
 
 use std::error::Error;
 
-use custodiod::polkit::{ACTION_ID, DELETE_ACTION_ID, IMPORT_ACTION_ID, REPLACE_ACTION_ID};
+use custodiod::polkit::{
+    ACTION_ID, DELETE_ACTION_ID, IMPORT_ACTION_ID, POLICY_ACTION_ID, REPLACE_ACTION_ID,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -34,6 +36,8 @@ fn without_comments(xml: &str) -> String {
 const IMPORT_ID: &str = IMPORT_ACTION_ID;
 const DELETE_ID: &str = DELETE_ACTION_ID;
 const REPLACE_ID: &str = REPLACE_ACTION_ID;
+const POLICY_ID: &str = POLICY_ACTION_ID;
+const BATCH_ID: &str = custodiod::polkit::BATCH_ACTION_ID;
 const OWNER: &str =
     "<annotate key=\"org.freedesktop.policykit.owner\">unix-user:custodio</annotate>";
 
@@ -127,14 +131,16 @@ fn no_keep_variant_anywhere() -> TestResult {
 }
 
 #[test]
-fn defines_exactly_the_four_actions() -> TestResult {
+fn defines_exactly_the_six_actions() -> TestResult {
     let xml = without_comments(&policy()?);
     let mut ids: Vec<String> = actions(&xml).into_iter().map(|(id, _)| id).collect();
     ids.sort();
-    let mut want = vec![ACTION_ID, IMPORT_ID, DELETE_ID, REPLACE_ID];
+    let mut want = vec![
+        ACTION_ID, BATCH_ID, IMPORT_ID, DELETE_ID, REPLACE_ID, POLICY_ID,
+    ];
     want.sort_unstable();
     assert_eq!(ids, want);
-    assert_eq!(xml.matches("<allow_").count(), 12);
+    assert_eq!(xml.matches("<allow_").count(), 18);
     Ok(())
 }
 
@@ -150,6 +156,8 @@ fn messages_are_distinct_and_non_empty() -> TestResult {
         (IMPORT_ID, "import"),
         (DELETE_ID, "delete"),
         (REPLACE_ID, "replace"),
+        (POLICY_ID, "15 seconds"),
+        (BATCH_ID, "several"),
     ] {
         let body = &all.iter().find(|(i, _)| i == id).ok_or(id)?.1;
         let msg = tag(body, "message").unwrap_or("").to_lowercase();

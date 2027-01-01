@@ -3,28 +3,28 @@
 //! Every `Sign` call for one of the caller's keys asks polkit and never caches the answer. Argument parsing lives in
 //! plain functions ([`parse_sign_request`], [`parse_import_request`]) so it can be fuzzed.
 
-use std::fmt;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 
-use secrecy::SecretString;
 use zbus::interface;
 use zbus::message::Header;
 
 use crate::app_id::AppIdOutcome;
 use crate::app_id_source::{AppIdSource, GuardedSource};
-use crate::audit::{AuditMechanism, AuditSink, Caller, Entry, KeyId, Outcome};
+use crate::audit::{AuditSink, Caller, Outcome};
 use crate::credentials::CallerCredentials;
 use crate::creds::Credentials;
+use crate::dialog::message::Operation;
 use crate::error::ServiceError;
-use crate::import::{MAX_P12_LEN, P12Decoder, RealDecoder};
-use crate::offload::run_on_thread;
+use crate::import::{P12Decoder, RealDecoder};
 use crate::polkit::{ACTION_ID, AuthError, Authorizer};
-use crate::sign::{Mechanism, PssHash};
+use crate::program::{Identifier, NoSource};
+use crate::remembered::{Remembered, identity_of};
 use crate::storage::Diagnosis;
-use crate::store::{KeyStore, Kind as StorageKind, Record, StoreError};
+use crate::store::{KeyStore, Kind as StorageKind, Policy, Record, StoreError};
 use crate::tpm::TpmAccess;
 use crate::tpm::open::NoTpm;
+use sign_kind::subject;
 
 pub use custodio_client::{BUS_NAME, OBJECT_PATH};
 pub use replace::parse_replace_request;
@@ -47,184 +47,13 @@ const CERT_SUFFIX: &str = "-cert";
 const MAX_ID_LEN: usize = 64 - CERT_SUFFIX.len();
 /// Largest data to sign: a `DigestInfo` or digest is far smaller.
 const MAX_SIGN_DATA_LEN: usize = 1024;
+/// Most items of one `SignBatch` (`docs/findings/F228.md`, "Maximum: 8"); the clients read it from `custodio-client`.
+pub use custodio_client::MAX_BATCH_ITEMS;
 /// Largest message that can carry a legal `Sign` (header about 150 bytes, an id, three words, the data: under 1.5 KiB),
 /// with room for the sender and destination fields. The snap socket's message bound is this value.
 pub const MAX_SIGN_MESSAGE_LEN: usize = 4096;
 /// Largest password accepted for a `.p12`.
 const MAX_PASSWORD_LEN: usize = 1024;
-
-/// Why a request was refused before any key was touched.
-#[derive(Debug, PartialEq, Eq)]
-pub enum RequestError {
-    BadId,
-    BadMechanism,
-    BadHash,
-    BadSaltLength,
-    DataTooLarge,
-    PasswordTooLarge,
-}
-
-impl fmt::Display for RequestError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::BadId => "invalid key id",
-            Self::BadMechanism => "unsupported mechanism",
-            Self::BadHash => "unsupported or unexpected hash for the mechanism",
-            Self::BadSaltLength => "unexpected salt length for the mechanism",
-            Self::DataTooLarge => "data too large",
-            Self::PasswordTooLarge => "password too large",
-        })
-    }
-}
-
-impl std::error::Error for RequestError {}
-
-/// A checked `Sign` request.
-#[derive(Debug, PartialEq, Eq)]
-pub struct SignRequest {
-    pub id: String,
-    pub mechanism: Mechanism,
-}
-
-/// A checked `ImportP12` request.
-pub struct ImportRequest {
-    pub id: String,
-    pub password: SecretString,
-}
-
-impl fmt::Debug for ImportRequest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ImportRequest")
-            .field("id", &self.id)
-            .field("password", &"[REDACTED]")
-            .finish()
-    }
-}
-
-/// An id a client may name: valid for the store, and not one of the `-cert` entries.
-fn check_id(id: &str) -> Result<(), RequestError> {
-    let valid = !id.is_empty()
-        && id.len() <= MAX_ID_LEN
-        && !id.ends_with(CERT_SUFFIX)
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-    if valid {
-        Ok(())
-    } else {
-        Err(RequestError::BadId)
-    }
-}
-
-/// Check the argument of `DeleteKey`: the id. `delete_call` runs this same check.
-///
-/// # Errors
-/// [`RequestError::BadId`].
-pub fn parse_delete_request(id: &str) -> Result<(), RequestError> {
-    check_id(id)
-}
-
-/// Check the arguments of `Sign`.
-///
-/// `hash` and `salt_len` are only meaningful for `CKM_RSA_PKCS_PSS`; they must be 0 otherwise.
-///
-/// # Errors
-/// See [`RequestError`].
-pub fn parse_sign_request(
-    id: &str,
-    mechanism: u32,
-    hash: u32,
-    salt_len: u32,
-    data: &[u8],
-) -> Result<SignRequest, RequestError> {
-    check_id(id)?;
-    if data.len() > MAX_SIGN_DATA_LEN {
-        return Err(RequestError::DataTooLarge);
-    }
-    let mechanism = match mechanism {
-        CKM_RSA_PKCS | CKM_ECDSA if hash != 0 => return Err(RequestError::BadHash),
-        CKM_RSA_PKCS | CKM_ECDSA if salt_len != 0 => return Err(RequestError::BadSaltLength),
-        CKM_RSA_PKCS => Mechanism::RsaPkcs,
-        CKM_ECDSA => Mechanism::Ecdsa,
-        CKM_RSA_PKCS_PSS => {
-            let hash = match hash {
-                CKM_SHA256 => PssHash::Sha256,
-                CKM_SHA384 => PssHash::Sha384,
-                CKM_SHA512 => PssHash::Sha512,
-                _ => return Err(RequestError::BadHash),
-            };
-            let salt_len = usize::try_from(salt_len).map_err(|_| RequestError::BadSaltLength)?;
-            Mechanism::RsaPkcsPss { hash, salt_len }
-        }
-        _ => return Err(RequestError::BadMechanism),
-    };
-    Ok(SignRequest {
-        id: id.to_owned(),
-        mechanism,
-    })
-}
-
-/// Check the arguments of `ImportP12`. The file itself is checked by `parse_p12`.
-///
-/// # Errors
-/// See [`RequestError`].
-pub fn parse_import_request(
-    id: &str,
-    data: &[u8],
-    password: &str,
-) -> Result<ImportRequest, RequestError> {
-    check_id(id)?;
-    if data.len() > MAX_P12_LEN {
-        return Err(RequestError::DataTooLarge);
-    }
-    if password.len() > MAX_PASSWORD_LEN {
-        return Err(RequestError::PasswordTooLarge);
-    }
-    Ok(ImportRequest {
-        id: id.to_owned(),
-        password: SecretString::from(password.to_owned()),
-    })
-}
-
-/// The key id and mechanism for the audit entry of a checked request.
-pub(crate) fn audit_parts(
-    id: &str,
-    mechanism: &Mechanism,
-) -> Result<(KeyId, AuditMechanism), ServiceError> {
-    let key_id = KeyId::new(id).map_err(|_| ServiceError::AuditUnavailable)?;
-    Ok((key_id, AuditMechanism::from(mechanism)))
-}
-
-/// The entry of one `Sign` call, bus or socket: the outcome, the caller if known and the storage kind of the record
-/// read, with the app-id case and the details of a failure.
-pub(crate) fn sign_entry(
-    (outcome, caller, kind): (Outcome, Option<Caller>, Option<StorageKind>),
-    key_id: KeyId,
-    mechanism: AuditMechanism,
-    app_id: AppIdOutcome,
-    result: &Result<Vec<u8>, ServiceError>,
-) -> Entry {
-    let entry = match caller {
-        Some(caller) => Entry::new(outcome, caller, key_id, Some(mechanism)),
-        None => Entry::without_caller(key_id, Some(mechanism)),
-    }
-    .with_app_id(app_id);
-    sign_kind::sign_details(entry, kind, result)
-}
-
-/// Records `entry` and only then gives the reply: if it cannot be recorded nothing is returned but
-/// `AuditUnavailable`.
-pub(crate) async fn record_sign(
-    sink: &Arc<dyn AuditSink>,
-    entry: Entry,
-    result: Result<Vec<u8>, ServiceError>,
-) -> Result<Vec<u8>, ServiceError> {
-    let sink = Arc::clone(sink);
-    match run_on_thread(move || sink.record(&entry)).await {
-        Some(Ok(())) => result,
-        _ => Err(ServiceError::AuditUnavailable),
-    }
-}
 
 /// What a `Sign` call records: the outcome, the caller if known, the reply, and the storage kind of the record that
 /// was read (none when no record was read).
@@ -233,10 +62,12 @@ type Attempt = (
     Option<Caller>,
     Result<Vec<u8>, ServiceError>,
     Option<StorageKind>,
+    bool,
 );
 
-/// A caller the bus named: the sender, its credentials and the pidfd the bus pinned, if any.
-type Known<'a> = (&'a str, Caller, Option<OwnedFd>);
+/// A caller the bus named: the sender, its credentials, the pidfd the bus pinned, if any, and the connection's
+/// security label bytes, if the bus gave one.
+type Known<'a> = (&'a str, Caller, Option<OwnedFd>, Option<Vec<u8>>);
 
 /// The object served at [`OBJECT_PATH`].
 pub struct Custodio<A, C> {
@@ -250,7 +81,9 @@ pub struct Custodio<A, C> {
     tpm: Arc<dyn TpmAccess>,
     decoder: Arc<dyn P12Decoder>,
     app_ids: Option<GuardedSource>,
+    programs: Identifier<NoSource>,
     deletes: delete_state::DeleteState,
+    remembered: Arc<Remembered>,
     storage: Diagnosis,
 }
 
@@ -271,9 +104,19 @@ impl<A, C> Custodio<A, C> {
             tpm: Arc::new(NoTpm),
             decoder: Arc::new(RealDecoder),
             app_ids: None,
+            programs: Identifier::new(NoSource),
             deletes: delete_state::DeleteState::default(),
+            remembered: Remembered::new(),
             storage: Diagnosis::default(),
         }
+    }
+
+    /// Shares the remembered approvals with another entry point (the snap socket), or gives a test a clock of
+    /// its own. Without it the service has its own, on the shipped clock.
+    #[must_use]
+    pub fn with_remembered(mut self, remembered: Arc<Remembered>) -> Self {
+        self.remembered = remembered;
+        self
     }
 
     /// The result `StateStorage` returns.
@@ -314,6 +157,17 @@ impl<A, C> Custodio<A, C> {
         self
     }
 
+    /// Replaces the reader of a caller's `/proc/<pid>/comm` that names a native program. Tests give a name no
+    /// process can have, or none.
+    #[must_use]
+    pub fn with_comm_reader(
+        mut self,
+        reader: impl Fn(u32) -> Option<Vec<u8>> + Send + Sync + 'static,
+    ) -> Self {
+        self.programs = self.programs.with_comm_reader(reader);
+        self
+    }
+
     /// As [`with_app_id_source`](Self::with_app_id_source), with a source that is already guarded
     /// (tests choose its deadline).
     #[must_use]
@@ -346,7 +200,7 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         // A missing key or another uid's key is refused here: no polkit call and no entry. The
         // entry would add nothing the caller does not know, and `NoSuchKey` must look the same
         // for both. See `docs/decisions.md`.
-        let Some(((outcome, caller, result, kind), app_id)) =
+        let Some(((outcome, caller, result, kind, unasked), app_id)) =
             self.attempt(sender, &request, data).await?
         else {
             return Err(ServiceError::NoSuchKey);
@@ -358,14 +212,19 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             app_id,
             &result,
         );
+        let entry = if unasked {
+            entry.with_remembered()
+        } else {
+            entry
+        };
         record_sign(&self.sink, entry, result).await
     }
 
     /// The caller of a call, when the bus names one: the sender, its credentials and the pinned pidfd.
     async fn known_caller<'a>(&self, sender: Option<&'a str>) -> Option<Known<'a>> {
         let sender = sender?;
-        let (caller, pidfd) = self.credentials.pinned_credentials(sender).await.ok()?;
-        Some((sender, caller, pidfd))
+        let pinned = self.credentials.pinned_with_label(sender).await.ok()?;
+        Some((sender, pinned.caller, pinned.pidfd, pinned.label))
     }
 
     /// The app-id case of a caller, asked once per call and never later than the lookup deadline. No
@@ -413,12 +272,13 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         data: &[u8],
     ) -> Result<Option<(Attempt, AppIdOutcome)>, ServiceError> {
         let unavailable = || ServiceError::AuthorizationUnavailable;
-        let Some((sender, caller, pidfd)) = self.known_caller(sender).await else {
+        let Some((sender, caller, pidfd, label)) = self.known_caller(sender).await else {
             let attempt = (
                 Outcome::AuthorizationUnavailable,
                 None,
                 Err(unavailable()),
                 None,
+                false,
             );
             return Ok(Some((attempt, AppIdOutcome::Undetermined)));
         };
@@ -431,33 +291,55 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
             Err(StoreError::NotFound) => return Ok(None),
             other => other.map_err(|e| ServiceError::from(&e)),
         };
-        let app_id = self.app_id_of(pidfd.as_ref(), caller.uid).await;
+        if let Ok(record) = &key {
+            crate::audit::report_policy_fallback(self.sink.as_ref(), record);
+        }
+        let who = self.who((&pidfd, &label), caller.uid).await;
         let attempt = self
-            .authorize_and_sign(sender, caller, key, request, data)
+            .authorize_and_sign((sender, &pidfd), caller, key, request, data, &who)
             .await;
-        Ok(Some((attempt, app_id)))
+        Ok(Some((attempt, who.app_id)))
     }
 
-    /// Polkit, then the signature with the key already looked up.
+    /// Polkit, then the signature with the key already looked up. A `15s` key of a caller with an identity goes
+    /// through the remembered approval instead.
     async fn authorize_and_sign(
         &self,
-        sender: &str,
+        from: (&str, &Option<OwnedFd>),
         caller: Caller,
         key: Result<Record, ServiceError>,
         request: &SignRequest,
         data: &[u8],
+        who: &Who,
     ) -> Attempt {
-        let unavailable = || ServiceError::AuthorizationUnavailable;
+        let (sender, pidfd) = from;
         let kind = key.as_ref().ok().map(Record::kind);
-        match self.authorizer.authorize(sender, ACTION_ID).await {
+        if let (Ok(record), Some(pidfd)) = (&key, pidfd)
+            && record.policy() == Policy::Fifteen
+            && let Some(identity) = identity_of(pidfd.as_fd())
+        {
+            let subject = subject(identity, caller, &request.id);
+            let ran = self
+                .remembered
+                .run(
+                    &subject,
+                    pidfd,
+                    || self.ask(sender, who, Operation::SignRemembered, &request.id),
+                    || self.sign_record(record, request.mechanism, data),
+                )
+                .await;
+            return (ran.outcome, Some(caller), ran.result, kind, ran.unasked);
+        }
+        let unavailable = || ServiceError::AuthorizationUnavailable;
+        match self.ask(sender, who, Operation::Sign, &request.id).await {
             Ok(()) => {}
             Err(AuthError::Denied) => {
                 let denied = Err(ServiceError::PolkitDenied);
-                return (Outcome::Denied, Some(caller), denied, kind);
+                return (Outcome::Denied, Some(caller), denied, kind, false);
             }
             Err(AuthError::BadSender | AuthError::Unavailable(_)) => {
                 let outcome = Outcome::AuthorizationUnavailable;
-                return (outcome, Some(caller), Err(unavailable()), kind);
+                return (outcome, Some(caller), Err(unavailable()), kind, false);
             }
         }
         let signed = key.and_then(|record| self.sign_record(&record, request.mechanism, data));
@@ -466,7 +348,19 @@ impl<A: Authorizer + Sync, C: CallerCredentials + Sync> Custodio<A, C> {
         } else {
             Outcome::SigningFailed
         };
-        (outcome, Some(caller), signed, kind)
+        (outcome, Some(caller), signed, kind, false)
+    }
+
+    /// One polkit question about a `Sign`, with the details of `operation`.
+    async fn ask(
+        &self,
+        sender: &str,
+        who: &Who,
+        operation: fn(Option<crate::dialog::clean::KeyId>) -> Operation,
+        id: &str,
+    ) -> Result<(), AuthError> {
+        let details = who.details(operation, id);
+        self.authorizer.authorize(sender, ACTION_ID, &details).await
     }
 }
 
@@ -542,6 +436,53 @@ where
         .await
     }
 
+    /// The policy of key `id` of the caller, `always` or `15s`. Asks no polkit.
+    async fn key_policy(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        id: &str,
+    ) -> Result<String, ServiceError> {
+        self.key_policy_call(header.sender().map(zbus::names::UniqueName::as_str), id)
+            .await
+    }
+
+    /// Sets the policy of key `id` of the caller to `always` or `15s`; `15s` asks polkit once.
+    async fn set_key_policy(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        id: &str,
+        policy: &str,
+    ) -> Result<(), ServiceError> {
+        self.set_key_policy_call(
+            header.sender().map(zbus::names::UniqueName::as_str),
+            id,
+            policy,
+        )
+        .await
+    }
+
+    /// Signs every item with key `id`, after polkit approves this one batch; all or none.
+    #[allow(clippy::too_many_arguments)] // the wire signature of the method
+    async fn sign_batch(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        id: String,
+        mechanism: u32,
+        hash: u32,
+        salt_len: u32,
+        items: Vec<Vec<u8>>,
+        title: String,
+    ) -> Result<Vec<Vec<u8>>, ServiceError> {
+        self.sign_batch_call(
+            header.sender().map(zbus::names::UniqueName::as_str),
+            &id,
+            (mechanism, hash, salt_len),
+            items,
+            &title,
+        )
+        .await
+    }
+
     /// Signs `data` with key `id`, after polkit approves this one call.
     async fn sign(
         &self,
@@ -571,8 +512,21 @@ pub use import::ImportReply;
 mod list;
 pub use list::{ListedKey, list_for_peer};
 use list::{kind_name, list_owned};
+mod policy;
+pub use policy::parse_policy_request;
 mod replace;
+mod request;
+use request::check_id;
+pub use request::{
+    BatchRequest, ImportRequest, RequestError, SignRequest, parse_delete_request,
+    parse_import_request, parse_sign_batch_request, parse_sign_request,
+};
+mod entry;
+pub(crate) use entry::{audit_parts, record_sign, sign_entry};
+mod sign_batch;
 mod sign_kind;
+mod who;
 pub(crate) use sign_kind::sign_with_record;
+pub(crate) use who::Who;
 #[cfg(test)]
 mod tests;

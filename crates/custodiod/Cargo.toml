@@ -23,8 +23,8 @@ test-seam = []
 [dependencies]
 aes = { version = "0.9.3", features = ["zeroize"] }
 hmac = { version = "0.13.0", features = ["zeroize"] }
-custodio-client = { path = "../custodio-client", version = "0.10.0" }
-custodio-peer = { path = "../custodio-peer", version = "0.10.0" }
+custodio-client = { path = "../custodio-client", version = "0.11.0" }
+custodio-peer = { path = "../custodio-peer", version = "0.11.0" }
 p12-keystore = "0.4.1"
 p256 = { version = "0.14.0", default-features = false, features = [
   "arithmetic",
@@ -40,7 +40,7 @@ rsa = { version = "=0.10.0", default-features = false, features = [
   "pkcs1v15",
   "hazmat",
 ] }
-rustix = { version = "1.1.6", features = ["event", "fs", "process"] }
+rustix = { version = "1.1.6", features = ["event", "fs", "process", "time"] }
 sd-listen-fds = "0.2.0"
 sec1 = { version = "0.8.1", default-features = false, features = ["der"] }
 secrecy = "0.10.3"
@@ -57,7 +57,7 @@ tss-esapi = { version = "=8.0.0-alpha.4", default-features = false }
 zeroize = "1.9.1"
 
 [dev-dependencies]
-custodio-it = { path = "../custodio-it", version = "0.10.0" }
+custodio-it = { path = "../custodio-it", version = "0.11.0" }
 tempfile = "3.27.0"
 custodiod = { path = ".", features = ["test-seam"] }
 

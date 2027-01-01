@@ -19,7 +19,8 @@ use custodio_cli::register_native::{
 };
 use custodio_cli::tty::Terminal;
 use custodio_cli::{
-    CliError, Command, delete_command, finish, import_command, list_command, parse_command,
+    CliError, Command, delete_command, finish, import_confirm_command, list_command, parse_command,
+    set_policy,
 };
 
 /// `register` edits files only: it needs no bus.
@@ -84,14 +85,14 @@ fn run() -> Result<(), CliError> {
         return Ok(());
     }
     let bus = DbusImporter::system().map_err(|e| CliError::SystemBus(e.to_string()))?;
-    // Only `import` and `delete` make the service ask polkit, so only they may need an agent. The
+    // Only `import`, `delete` and `confirm` make the service ask polkit, so only they may need an agent. The
     // agent is started on the main thread (its parent-death signal follows that thread).
     let on_terminal = rustix::termios::isatty(io::stdin());
     let with_agent =
         |inner| WithAgent::new(inner, Pkttyagent, on_terminal, Process::current().ok());
     let storage = bus.clone();
     match command {
-        Command::Import(args) => import_command(
+        Command::Import(args) => import_confirm_command(
             &args,
             &mut Terminal,
             &with_agent(bus),
@@ -109,6 +110,14 @@ fn run() -> Result<(), CliError> {
             colour_on(rustix::termios::isatty(io::stdout())),
         )
         .map_err(CliError::Delete),
+        Command::Confirm(id, policy) => set_policy(
+            &id,
+            policy,
+            &with_agent(bus),
+            &mut io::stdout(),
+            colour_on(rustix::termios::isatty(io::stdout())),
+        )
+        .map_err(CliError::Confirm),
         Command::Register(_)
         | Command::Help(_)
         | Command::Fingerprint(_)

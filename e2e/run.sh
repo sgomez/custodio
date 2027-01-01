@@ -108,8 +108,9 @@ boot_container() {
     shift 2
     local mounts=()
     for m in "$@"; do mounts+=(-v "$m:ro"); done
+    # exec: docker mounts a tmpfs noexec, podman does not, and the dialog cases run copies of pkcs11-tool from /tmp
     "$engine" run -d --name "$name" --privileged --cgroupns=host \
-        --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+        --tmpfs /run --tmpfs /run/lock --tmpfs /tmp:exec \
         "${mounts[@]}" \
         -v "$PWD/e2e:/e2e:ro" \
         -v "$PWD/docs/audit.md:/e2e-docs/audit.md:ro" \

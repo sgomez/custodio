@@ -7,17 +7,15 @@ Custodio handled one request to sign with a stored key. There is one entry per r
 
 `MESSAGE` says what happened, for whom and with which key. `PRIORITY` is 6 for signed,
 5 for denied, 4 for authorization unavailable and 3 for signing failed after approval.
-`CUSTODIO_OPERATION` is sign. `CUSTODIO_OUTCOME` holds the same result as a name. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`CUSTODIO_OPERATION` is sign. `CUSTODIO_OUTCOME` holds the same result as a name. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key that was asked for. `CUSTODIO_MECHANISM` is the signature
 mechanism, absent when it was not known. `CUSTODIO_STORAGE_KIND` is how the key is protected (tpm, encrypted-tpm or encrypted-host), absent when the key was not read. `CUSTODIO_CAUSE` is key_lost or temporarily_unavailable on a signing failure, absent otherwise. `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID`
 identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid. `CUSTODIO_REMEMBERED` is `yes` on a signature made under a remembered approval.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 29c3d30e6c4242406c6db3f120d36401
 Subject: Custodio signing request handled
@@ -27,17 +25,15 @@ Custodio handled one request to sign with a stored key. There is one entry per r
 
 `MESSAGE` says what happened, for whom and with which key. `PRIORITY` is 6 for signed,
 5 for denied, 4 for authorization unavailable and 3 for signing failed after approval.
-`CUSTODIO_OPERATION` is sign. `CUSTODIO_OUTCOME` holds the same result as a name. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`CUSTODIO_OPERATION` is sign. `CUSTODIO_OUTCOME` holds the same result as a name. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key that was asked for. `CUSTODIO_MECHANISM` is the signature
 mechanism, absent when it was not known. `CUSTODIO_STORAGE_KIND` is how the key is protected (tpm, encrypted-tpm or encrypted-host), absent when the key was not read. `CUSTODIO_CAUSE` is key_lost or temporarily_unavailable on a signing failure, absent otherwise. `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID`
 identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid. `CUSTODIO_REMEMBERED` is `yes` on a signature made under a remembered approval.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 4c7163ce45d0b9faf8e7c38d098bdb22 en
 Subject: Custodio key import handled
@@ -45,19 +41,17 @@ Defined-By: custodio
 
 Custodio handled one request to import a key and certificate from a .p12 file. There is one entry per request that reaches authorization.
 
-`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key concerned. `CUSTODIO_OPERATION` is import. `CUSTODIO_OUTCOME` holds the result as a
 name: stored, denied, authorization_unavailable, wrong_password, unsupported_key or storage_failure. `PRIORITY` is 6 for stored, 5 for denied, 4 for authorization unavailable, a wrong password and an unsupported key, and 3 for a storage failure after approval.
 `CUSTODIO_KEY_TYPE` is rsa_2048 or ecdsa_p256, absent when the file did not get that far. `CUSTODIO_STORAGE_KIND` is how the stored key is protected (tpm, encrypted-tpm or encrypted-host), absent when nothing was stored. `CUSTODIO_CAUSE` says why a storage failure happened (a name starting with tpm_ or credentials_, binding_mismatch, store or internal), absent otherwise. The file and the
 password are never written.
 `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` is `bus` or `socket`; a socket entry also has `CUSTODIO_PEER_LABEL`.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 4c7163ce45d0b9faf8e7c38d098bdb22
 Subject: Custodio key import handled
@@ -65,19 +59,17 @@ Defined-By: custodio
 
 Custodio handled one request to import a key and certificate from a .p12 file. There is one entry per request that reaches authorization.
 
-`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key concerned. `CUSTODIO_OPERATION` is import. `CUSTODIO_OUTCOME` holds the result as a
 name: stored, denied, authorization_unavailable, wrong_password, unsupported_key or storage_failure. `PRIORITY` is 6 for stored, 5 for denied, 4 for authorization unavailable, a wrong password and an unsupported key, and 3 for a storage failure after approval.
 `CUSTODIO_KEY_TYPE` is rsa_2048 or ecdsa_p256, absent when the file did not get that far. `CUSTODIO_STORAGE_KIND` is how the stored key is protected (tpm, encrypted-tpm or encrypted-host), absent when nothing was stored. `CUSTODIO_CAUSE` says why a storage failure happened (a name starting with tpm_ or credentials_, binding_mismatch, store or internal), absent otherwise. The file and the
 password are never written.
 `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` is `bus` or `socket`; a socket entry also has `CUSTODIO_PEER_LABEL`.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 13d1a981ea8f64fc1a6f390bee7fd66c en
 Subject: Custodio key deletion handled
@@ -85,17 +77,15 @@ Defined-By: custodio
 
 Custodio handled one request to delete a stored key. There is one entry per request that reaches authorization.
 
-`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key concerned. `CUSTODIO_OPERATION` is delete. `CUSTODIO_OUTCOME` holds the result as a
 name: deleted, denied, authorization_unavailable or storage_failure. `PRIORITY` is 6 for deleted, 5 for denied, 4 for authorization unavailable and 3 for a storage failure after approval.
 `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` is `bus` or `socket`; a socket entry also has `CUSTODIO_PEER_LABEL`.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 13d1a981ea8f64fc1a6f390bee7fd66c
 Subject: Custodio key deletion handled
@@ -103,17 +93,15 @@ Defined-By: custodio
 
 Custodio handled one request to delete a stored key. There is one entry per request that reaches authorization.
 
-`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key concerned. `CUSTODIO_OPERATION` is delete. `CUSTODIO_OUTCOME` holds the result as a
 name: deleted, denied, authorization_unavailable or storage_failure. `PRIORITY` is 6 for deleted, 5 for denied, 4 for authorization unavailable and 3 for a storage failure after approval.
 `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` is `bus` or `socket`; a socket entry also has `CUSTODIO_PEER_LABEL`.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 336e0b53720a735afb179ebc7f779ed6 en
 Subject: Custodio certificate replacement handled
@@ -121,18 +109,16 @@ Defined-By: custodio
 
 Custodio handled one request to replace the certificate of a stored key. There is one entry per request that reaches authorization.
 
-`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key concerned. `CUSTODIO_OPERATION` is replace_certificate. `CUSTODIO_OUTCOME` holds the result as a
 name: replaced, denied, authorization_unavailable, certificate_mismatch or storage_failure. `PRIORITY` is 6 for replaced, 5 for denied, 4 for authorization unavailable and a certificate that does not match the key, and 3 for a storage failure after approval.
 The certificate is never written.
 `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` is `bus` or `socket`; a socket entry also has `CUSTODIO_PEER_LABEL`.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 336e0b53720a735afb179ebc7f779ed6
 Subject: Custodio certificate replacement handled
@@ -140,18 +126,16 @@ Defined-By: custodio
 
 Custodio handled one request to replace the certificate of a stored key. There is one entry per request that reaches authorization.
 
-`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the
-user and process id that the bus reported for the caller; they are absent when it named none.
+`MESSAGE` says what happened, for whom and with which key. `CUSTODIO_UID` and `CUSTODIO_PID` are the caller's, absent when the bus named none.
 `CUSTODIO_KEY_ID` is the key concerned. `CUSTODIO_OPERATION` is replace_certificate. `CUSTODIO_OUTCOME` holds the result as a
 name: replaced, denied, authorization_unavailable, certificate_mismatch or storage_failure. `PRIORITY` is 6 for replaced, 5 for denied, 4 for authorization unavailable and a certificate that does not match the key, and 3 for a storage failure after approval.
 The certificate is never written.
 `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.
 
-`CUSTODIO_APP_ID_STATE` says whether the caller's flatpak app-id was read (`read`), the caller is not in a flatpak scope (`none`) or it could not be determined (`undetermined`). `CUSTODIO_APP_ID` holds the app-id, only with `read`. It is recorded from the caller's cgroup scope, not authenticated, and never changes the result.
-`CUSTODIO_TRANSPORT` says how the request arrived: `bus` (the system bus) or `socket` (a snap socket). A socket entry also has `CUSTODIO_PEER_LABEL`, the security label of the peer, and `CUSTODIO_PID` is the peer's pid.
+`CUSTODIO_APP_ID_STATE` is `read`, `none` (not in a flatpak scope) or `undetermined`. `CUSTODIO_APP_ID` holds the flatpak app-id, only with `read`; it is not authenticated and never changes the result.
+`CUSTODIO_TRANSPORT` is `bus` or `socket`; a socket entry also has `CUSTODIO_PEER_LABEL`.
 
-The user and process id name the calling process only, not a person. To trust an entry, match
-the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+Trust only the journal's own fields (docs/audit.md): _SYSTEMD_UNIT=custodio.service.
 
 -- 8e1f5a6c0b3d4972a4c6d58f31b7e902 en
 Subject: Custodio key of the earlier format purged
@@ -200,3 +184,47 @@ Custodio checked, when it started, whether its state directory is on an encrypte
 
 `PRIORITY` is 6 for encrypted and 4 otherwise. `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry. There is no caller, key or operation.
 To trust an entry, match the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+
+-- a99eaaba746a475bbb41680f4a5b3ed2 en
+Subject: Custodio key policy could not be used
+Defined-By: custodio
+
+Custodio read a key whose stored confirmation policy is not one it knows (`CUSTODIO_POLICY_FAULT` is unknown) or is not a policy at all (unreadable). The key was read as always, which asks the owner at every signature, and it stays usable. The policy is never read as a longer approval. The entry repeats on every signature with that key until the policy is set again or the key is replaced by an import.
+
+`MESSAGE` says what happened, for which owner and with which key. `CUSTODIO_OWNER_UID` is the user id that owns the key and `CUSTODIO_KEY_ID` is the key. `PRIORITY` is 4.
+`SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry. There is no caller and no operation.
+To trust an entry, match the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+
+-- a99eaaba746a475bbb41680f4a5b3ed2
+Subject: Custodio key policy could not be used
+Defined-By: custodio
+
+Custodio read a key whose stored confirmation policy is not one it knows (`CUSTODIO_POLICY_FAULT` is unknown) or is not a policy at all (unreadable). The key was read as always, which asks the owner at every signature, and it stays usable. The policy is never read as a longer approval. The entry repeats on every signature with that key until the policy is set again or the key is replaced by an import.
+
+`MESSAGE` says what happened, for which owner and with which key. `CUSTODIO_OWNER_UID` is the user id that owns the key and `CUSTODIO_KEY_ID` is the key. `PRIORITY` is 4.
+`SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry. There is no caller and no operation.
+To trust an entry, match the journal's own fields, as docs/audit.md shows: _SYSTEMD_UNIT=custodio.service.
+
+-- b3a7d90c5e1f4286a0c9e47d12f85b36 en
+Subject: Custodio batch signature handled
+Defined-By: custodio
+
+Custodio handled a SignBatch, several signatures under one approval; see docs/audit.md. `MESSAGE` says what happened. `MESSAGE_ID` identifies this kind of entry. `CUSTODIO_OPERATION` is sign_batch. `CUSTODIO_OUTCOME` is signed (`PRIORITY` 6, every signature made), denied (5), authorization_unavailable (4) or signing_failed (3); the last three returned none. `CUSTODIO_SIGNATURES`: the number asked for, on signed the number returned. The other fields are those of a signature: `CUSTODIO_KEY_ID`, `CUSTODIO_UID`, `CUSTODIO_PID`, `CUSTODIO_MECHANISM`, `CUSTODIO_STORAGE_KIND`, `CUSTODIO_CAUSE`, `CUSTODIO_APP_ID_STATE`, `CUSTODIO_APP_ID`, `CUSTODIO_TRANSPORT`, `SYSLOG_IDENTIFIER`. The title is never written.
+
+-- b3a7d90c5e1f4286a0c9e47d12f85b36
+Subject: Custodio batch signature handled
+Defined-By: custodio
+
+Custodio handled a SignBatch, several signatures under one approval; see docs/audit.md. `MESSAGE` says what happened. `MESSAGE_ID` identifies this kind of entry. `CUSTODIO_OPERATION` is sign_batch. `CUSTODIO_OUTCOME` is signed (`PRIORITY` 6, every signature made), denied (5), authorization_unavailable (4) or signing_failed (3); the last three returned none. `CUSTODIO_SIGNATURES`: the number asked for, on signed the number returned. The other fields are those of a signature: `CUSTODIO_KEY_ID`, `CUSTODIO_UID`, `CUSTODIO_PID`, `CUSTODIO_MECHANISM`, `CUSTODIO_STORAGE_KIND`, `CUSTODIO_CAUSE`, `CUSTODIO_APP_ID_STATE`, `CUSTODIO_APP_ID`, `CUSTODIO_TRANSPORT`, `SYSLOG_IDENTIFIER`. The title is never written.
+
+-- 5e2c9b7d1f8a4036b9d4e7a1c3f60285 en
+Subject: Custodio key policy change handled
+Defined-By: custodio
+
+Custodio handled a change of a key's confirmation policy; see docs/audit.md. `MESSAGE` says what happened. `CUSTODIO_OPERATION` is change_policy, `CUSTODIO_OUTCOME` changed (`PRIORITY` 6), denied (5) or authorization_unavailable (4). `CUSTODIO_POLICY_OLD` and `CUSTODIO_POLICY_NEW`: the policy before and the one asked for. `CUSTODIO_KEY_ID`, `CUSTODIO_UID`, `CUSTODIO_PID`, `CUSTODIO_APP_ID_STATE`, `CUSTODIO_APP_ID`, `CUSTODIO_TRANSPORT`: as for the other operations. `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.
+
+-- 5e2c9b7d1f8a4036b9d4e7a1c3f60285
+Subject: Custodio key policy change handled
+Defined-By: custodio
+
+Custodio handled a change of a key's confirmation policy; see docs/audit.md. `MESSAGE` says what happened. `CUSTODIO_OPERATION` is change_policy, `CUSTODIO_OUTCOME` changed (`PRIORITY` 6), denied (5) or authorization_unavailable (4). `CUSTODIO_POLICY_OLD` and `CUSTODIO_POLICY_NEW`: the policy before and the one asked for. `CUSTODIO_KEY_ID`, `CUSTODIO_UID`, `CUSTODIO_PID`, `CUSTODIO_APP_ID_STATE`, `CUSTODIO_APP_ID`, `CUSTODIO_TRANSPORT`: as for the other operations. `SYSLOG_IDENTIFIER` is custodiod and `MESSAGE_ID` identifies this kind of entry.

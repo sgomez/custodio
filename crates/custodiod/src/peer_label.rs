@@ -80,11 +80,8 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// Decides whether `label` (the `SO_PEERSEC` bytes) is the label of the Firefox snap's browser app.
-///
-/// # Errors
-/// The [`Refusal`] for the first rule the label breaks.
-pub fn check(label: &[u8]) -> Result<(), Refusal> {
+/// The structural rules every label must pass (everything but the profile name and the mode): the text of the label.
+fn structure(label: &[u8]) -> Result<&str, Refusal> {
     if label.is_empty() {
         return Err(Refusal::Empty);
     }
@@ -112,6 +109,15 @@ pub fn check(label: &[u8]) -> Result<(), Refusal> {
     {
         return Err(Refusal::ExtraText);
     }
+    Ok(text)
+}
+
+/// Decides whether `label` (the `SO_PEERSEC` bytes) is the label of the Firefox snap's browser app.
+///
+/// # Errors
+/// The [`Refusal`] for the first rule the label breaks.
+pub fn check(label: &[u8]) -> Result<(), Refusal> {
+    let text = structure(label)?;
     let (name, mode) = match text.split_once(' ') {
         Some((name, mode)) => (name, Some(mode)),
         None => (text, None),
@@ -155,5 +161,41 @@ fn check_mode(mode: &str) -> Result<(), Refusal> {
         "complain" => Err(Refusal::Complain),
         "unconfined" => Err(Refusal::Unconfined),
         _ => Err(Refusal::BadMode),
+    }
+}
+
+/// What a label says about a snap, for naming the caller (`program`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapClaim<'a> {
+    /// Not a snap label: it breaks a structural rule, is not in enforce mode (exactly ` (enforce)`), or does not
+    /// start with `snap.`. It says nothing about a snap.
+    Not,
+    /// A well-formed enforce label `snap.<name>.<app>` (or the hook form `snap.<name>.hook.<hook>`): the raw
+    /// `<name>`, the text up to the first dot after `snap.`. Not yet checked against the dialog's allowed set.
+    Name(&'a str),
+    /// A structurally valid enforce label that starts with `snap.` but has no name and app part. It claims to be
+    /// a snap and names none (the conservative reading; real profiles always have both).
+    Malformed,
+}
+
+/// What `label` (the connection label bytes) claims about a snap. The same structural rules as [`check`], then
+/// exactly `snap.<name>.<app> (enforce)`.
+#[must_use]
+pub fn snap_claim(label: &[u8]) -> SnapClaim<'_> {
+    let Ok(text) = structure(label) else {
+        return SnapClaim::Not;
+    };
+    let Some(profile) = text.strip_suffix(" (enforce)") else {
+        return SnapClaim::Not;
+    };
+    let Some(rest) = profile.strip_prefix("snap.") else {
+        return SnapClaim::Not;
+    };
+    if rest.contains(' ') {
+        return SnapClaim::Malformed;
+    }
+    match rest.split_once('.') {
+        Some((name, app)) if !app.is_empty() => SnapClaim::Name(name),
+        _ => SnapClaim::Malformed,
     }
 }

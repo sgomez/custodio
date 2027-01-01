@@ -4,6 +4,8 @@ gnome-platform; nothing else is installed there: no socat, no pkcs11-tool) and o
   snap-client.py list MODULE                       prints `pid<TAB>N` then `token<TAB>LABEL` for each token (C_GetSlotList, C_GetTokenInfo)
   snap-client.py cert MODULE LABEL OUTFILE         writes the DER certificate of the token's key (C_GetAttributeValue CKA_VALUE)
   snap-client.py sign MODULE LABEL KIND IN OUT     one C_Sign over the digest file IN: KIND rsa (RSA-PKCS-PSS, SHA-256, MGF1 SHA-256, salt 32) or ec (ECDSA, r||s)
+  snap-client.py signn MODULE LABEL KIND IN OUTPREFIX N   N signatures in this one process over the digest file IN, one C_Sign each (the module makes a new connection to the socket for
+                                                   every C_Sign), written to OUTPREFIX0, OUTPREFIX1, ...
   snap-client.py call bus|p2p METHOD [UID]         one D-Bus method call without arguments to com.rfirma.Custodio1, from a hand-made client
                                                    (bus: the system bus, EXTERNAL as UID; p2p: /run/snap.firefox/custodio.sock, ANONYMOUS, as the module does).
                                                    Prints `ok` or `error NAME [text]`; the member is looked up before any argument, so an absent method is UnknownMethod.
@@ -232,7 +234,7 @@ def main(argv):
         with open(argv[3], "wb") as f:
             f.write(buf.raw[: a[0].len])
         return 0
-    if cmd == "sign" and len(argv) == 6 and argv[3] in ("rsa", "ec"):
+    if cmd in ("sign", "signn") and len(argv) == (6 if cmd == "sign" else 7) and argv[3] in ("rsa", "ec"):
         m = Module(argv[1])
         sess = m.session(argv[2])
         key = m.find_one(sess, 3)
@@ -241,16 +243,17 @@ def main(argv):
             mech = Mech(0xD, C.cast(C.byref(params), P), C.sizeof(Pss))
         else:
             mech = Mech(0x1041, None, 0)
-        if rv := m.sign_init(sess, C.byref(mech), key):
-            die(f"C_SignInit failed: rv = 0x{rv:x}")
         with open(argv[4], "rb") as f:
             data = f.read()
-        buf = C.create_string_buffer(512)
-        ln = UL(512)
-        if rv := m.sign(sess, data, len(data), buf, C.byref(ln)):
-            die(f"C_Sign failed: rv = 0x{rv:x}")
-        with open(argv[5], "wb") as f:
-            f.write(buf.raw[: ln.value])
+        for i in range(1 if cmd == "sign" else int(argv[6])):
+            if rv := m.sign_init(sess, C.byref(mech), key):
+                die(f"C_SignInit failed: rv = 0x{rv:x}")
+            buf = C.create_string_buffer(512)
+            ln = UL(512)
+            if rv := m.sign(sess, data, len(data), buf, C.byref(ln)):
+                die(f"C_Sign failed: rv = 0x{rv:x}")
+            with open(argv[5] if cmd == "sign" else f"{argv[5]}{i}", "wb") as f:
+                f.write(buf.raw[: ln.value])
         return 0
     die(__doc__)
 

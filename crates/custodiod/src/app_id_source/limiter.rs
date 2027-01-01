@@ -61,14 +61,14 @@ impl Drop for Slot {
 /// it ends. At the cap a new call is refused at once, so hostile input cannot pile up threads. One limiter
 /// counts its own workers; there is no global state.
 #[derive(Debug)]
-pub(super) struct Limiter {
+pub(crate) struct Limiter {
     deadline: Duration,
     cap: usize,
     live: Arc<AtomicUsize>,
 }
 
 impl Limiter {
-    pub(super) fn new(deadline: Duration, cap: usize) -> Self {
+    pub(crate) fn new(deadline: Duration, cap: usize) -> Self {
         Self {
             deadline,
             cap,
@@ -90,7 +90,17 @@ impl Limiter {
     /// Runs `f` on a new thread. `None` when the cap is reached (no thread is started), the thread cannot be
     /// started, `f` panics or does not return within the deadline (the thread is left; it gives its slot back
     /// when it ends).
-    pub(super) async fn run<T, F>(&self, f: F) -> Option<T>
+    pub(crate) async fn run<T, F>(&self, f: F) -> Option<T>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+    {
+        self.run_within(self.deadline, f).await
+    }
+
+    /// Like [`Self::run`] with the time the caller has left instead of the limiter's own deadline (the caller
+    /// bounds it).
+    pub(crate) async fn run_within<T, F>(&self, within: Duration, f: F) -> Option<T>
     where
         T: Send + 'static,
         F: FnOnce() -> T + Send + 'static,
@@ -104,7 +114,7 @@ impl Limiter {
             return None;
         }
         let slot = Slot(Arc::clone(&self.live));
-        let deadline = Instant::now() + self.deadline;
+        let deadline = Instant::now() + within;
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 value: None,

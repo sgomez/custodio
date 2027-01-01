@@ -50,6 +50,7 @@ impl Authorizer for FakePolkit {
         &self,
         _sender: &str,
         action: &str,
+        _details: &custodiod::dialog::message::Details,
     ) -> impl Future<Output = Result<(), AuthError>> + Send {
         self.asked
             .lock()
@@ -230,6 +231,7 @@ impl Rig {
         let file = self.dir.path().join(format!("{id}.p12"));
         std::fs::write(&file, P256_P12)?;
         let args = ImportArgs {
+            confirm: false,
             file,
             id: id.to_owned(),
         };

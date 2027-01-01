@@ -7,7 +7,9 @@
 #            (it is the harness's, not the product's). The report, the exit status and the hashes of the module and the copy are kept in $WORK/snap
 #   sign     under `snap run --shell firefox`: the client lists the keys, reads the certificates and signs three times (rsa, ec, rsa); the pids are kept
 #   bus      the bus call from the confinement and the identical call outside it (the same tool: snap-client.py call bus ListKeys)
-#   unknown  from the confinement: ImportP12, DeleteKey, ReplaceCertificate as method calls on the socket
+#   unknown  from the confinement: ImportP12, DeleteKey, ReplaceCertificate, SignBatch as method calls on the socket
+#   dialog   (F239) the polkit message of a Sign through the socket on an `always` key; then the ec key's rsa sibling set to `15s`: three signatures of one process over new
+#            connections, then a second process; the agent's request counts after each step are kept (dlg.counts)
 #   delete   deletes the user's keys
 # The shell of the snap reads its commands from stdin; the client prints `pid<TAB>N` first, which is how the harness knows the pid of the process in the snap.
 set -euo pipefail
@@ -29,7 +31,7 @@ echo approve > "$E2E_DIR/mode"
 python3 -I /e2e/agent.py >> "$E2E_DIR/agent.log" 2>&1 &
 agent=$!
 trap 'kill "$agent" 2>/dev/null || true' EXIT
-for _ in $(seq 50); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
+for _ in $(seq 300); do grep -q registered "$E2E_DIR/agent.log" && break; sleep 0.1; done
 grep -q registered "$E2E_DIR/agent.log" || { cat "$E2E_DIR/agent.log" >&2; fail "the agent did not register"; }
 
 insnap() { # COMMAND...: one command in the confinement of the Firefox snap; its output and status
@@ -88,11 +90,30 @@ bus)
     timeout 60 python3 -I "$CL" call bus ListKeys "$uid" | sed '/^pid/d' > "$SN/bus-out.out" || true
     ;;
 unknown)
-    for m in ImportP12 DeleteKey ReplaceCertificate; do
+    for m in ImportP12 DeleteKey ReplaceCertificate SignBatch; do
         inclient "um-raw-$m" call p2p "$m"
         sed '/^pid/d' "$SN/um-raw-$m.out" > "$SN/um-$m.out"
         if [ ! -s "$SN/um-$m.out" ]; then echo "error no answer: $(head -c 200 "$SN/um-raw-$m.err")" > "$SN/um-$m.out"; fi
     done
+    ;;
+dialog)
+    mkdir -p "$H/o"
+    n() { wc -l < "$E2E_DIR/requests"; }
+    printf 'message dlg' | openssl dgst -sha256 -binary > "$H/o/digest-dlg.bin"
+    { echo "ec0 $(n)"
+      inclient dlg-ec sign "$MOD" "sn-$user-ec" ec "$H/o/digest-dlg.bin" "$H/o/sig-dlg-ec.bin"
+      echo "ec1 $(n)"
+      rc=0
+      timeout 120 custodio confirm "sn-$user-rsa" 15s > "$SN/dlg-confirm.out" 2>&1 || rc=$?
+      echo "$rc" > "$SN/dlg-confirm.rc"
+      echo "conf1 $(n)"
+      inclient rem-a signn "$MOD" "sn-$user-rsa" rsa "$H/o/digest-dlg.bin" "$H/o/sig-rem-a-" 3
+      echo "a1 $(n)"
+      inclient rem-b signn "$MOD" "sn-$user-rsa" rsa "$H/o/digest-dlg.bin" "$H/o/sig-rem-b-" 1
+      echo "b1 $(n)"; } > "$SN/dlg.counts"
+    timeout 120 custodio confirm "sn-$user-rsa" always > /dev/null 2>&1 || true # no dialog: back to the policy the other cases expect
+    cp "$E2E_DIR/requests" "$SN/dlg.requests"
+    cp "$E2E_DIR/messages" "$SN/dlg.messages"
     ;;
 delete)
     for t in rsa ec; do timeout 60 python3 -I /e2e/delete.py "sn-$user-$t" > /dev/null 2>&1 || true; done # best effort: also the cleanup of a failed run

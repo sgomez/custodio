@@ -130,3 +130,34 @@ flatpak-key-none-refused
 flatpak-refresh
 flatpak-disable-restores
 flatpak-absent-untouched
+# F233: what the real pkttyagent shows for a signature, a delete and an import, and a hostile program name (e2e/dialog-run.sh); never skipped.
+dialog-sign-names
+dialog-delete-names
+dialog-import-names
+dialog-hostile-name
+# F239: the confirmation policy (`custodio confirm`, `import --confirm=15s`, the remembered approval) under the real polkitd and pkttyagent (e2e/confirm-run.sh); never skipped.
+confirm-set-15s-asks-once
+confirm-set-denied-stays-always
+confirm-always-asks-nothing
+confirm-list-shows-policy
+confirm-import-two-dialogs
+confirm-import-second-denied
+confirm-15s-one-dialog
+confirm-15s-journal-marks
+confirm-15s-other-process-asks
+confirm-15s-expires
+confirm-15s-restart-asks
+confirm-always-every-sign-asks
+confirm-15s-dialog-text
+# F242: a SignBatch under the real polkitd and pkttyagent (e2e/batch-run.sh, judged by e2e/batch.py); never skipped.
+batch-three-asks-once
+batch-dialog-names
+batch-signatures-verify
+batch-title-diacritics
+batch-title-control
+batch-title-escape
+batch-title-bidi
+batch-title-linebreak
+batch-denied
+batch-denied-journal
+batch-journal-signed

@@ -8,12 +8,14 @@
 //! later": [`ServiceError::KeyLost`] and [`ServiceError::TemporarilyUnavailable`]. The mappings are exhaustive
 //! matches: a new variant of either source error does not build until it has a class.
 
+use crate::audit::Caller;
 use crate::audit::{Entry, SignCause};
 use crate::creds::Credentials;
 use crate::creds::CredsError;
 use crate::dbus::Custodio;
 use crate::error::ServiceError;
 use crate::import::credential_name;
+use crate::remembered::{Identity, Subject};
 use crate::sign::{Mechanism, sign};
 use crate::store::{Kind as StorageKind, Record};
 use crate::tpm::TpmAccess;
@@ -117,3 +119,13 @@ pub(crate) fn sign_details(
 
 #[cfg(test)]
 mod tests;
+
+/// What an approval of this `Sign` matches on.
+pub(super) fn subject(identity: Identity, caller: Caller, id: &str) -> Subject {
+    Subject {
+        identity,
+        uid: caller.uid,
+        owner: caller.uid,
+        key: id.to_owned(),
+    }
+}

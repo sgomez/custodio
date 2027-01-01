@@ -212,6 +212,7 @@ impl Env {
                         answer: Arc::new(Mutex::new(Answer::Yes)),
                         asked: Arc::default(),
                         requests: Arc::default(),
+                        details: Arc::default(),
                         hold: Arc::default(),
                         hook: Arc::default(),
                     },

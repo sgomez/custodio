@@ -17,6 +17,24 @@ pub const MAX_P12_LEN: usize = 1024 * 1024;
 /// Largest DER certificate `ReplaceCertificate` accepts. Real certificates are one to a few kilobytes.
 pub const MAX_CERT_LEN: usize = 16 * 1024;
 
+/// Method that signs a closed list with one approval: `(key id, mechanism, hash, salt length, items, title)`.
+pub const METHOD_SIGN_BATCH: &str = "SignBatch";
+/// Most items of one `SignBatch`. The service rejects more, and `docs/api.md` states the same number.
+pub const MAX_BATCH_ITEMS: usize = 8;
+/// Longest `SignBatch` title, in Unicode scalars; the empty title is none (`docs/api.md` has the allowed set).
+pub const MAX_BATCH_TITLE_LEN: usize = 64;
+
+/// Method that sets the policy of a key: `(key id, policy)`.
+pub const METHOD_SET_KEY_POLICY: &str = "SetKeyPolicy";
+/// Method that reads the policy of a key: `(key id)`, returns the policy.
+pub const METHOD_KEY_POLICY: &str = "KeyPolicy";
+/// The policy under which every signature asks.
+pub const POLICY_ALWAYS: &str = "always";
+/// The policy under which an approval is remembered for 15 seconds.
+pub const POLICY_15S: &str = "15s";
+/// Every policy value, in the order the document lists them.
+pub const POLICIES: [&str; 2] = [POLICY_ALWAYS, POLICY_15S];
+
 /// The call was malformed: bad key id, mechanism, hash, salt length, data size or password size,
 /// or a data length the mechanism cannot take.
 pub const ERROR_INVALID_ARGS: &str = "com.rfirma.Custodio1.Error.InvalidArgs";

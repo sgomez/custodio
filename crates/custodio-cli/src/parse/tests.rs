@@ -132,7 +132,7 @@ fn a_bad_line_of_a_known_command_says_what_is_wrong() {
 
 #[test]
 fn a_command_that_needs_arguments_and_got_none_is_answered_with_its_short_help() {
-    let needs = ["import", "delete", "setup"];
+    let needs = ["import", "delete", "confirm", "setup"];
     for spec in help::COMMANDS {
         let got = args(&[spec.name]);
         if needs.contains(&spec.name) {

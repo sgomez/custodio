@@ -193,7 +193,8 @@ uidmap_dropin_if_needed() {
     systemctl daemon-reload
     [ "$rc" -ne 0 ] || return 0
     # Only the uid-map failure of the finding is tolerated; any other failure of the probe fails the run.
-    case $out in *"Failed to set up user namespacing"*) ;; *) echo "e2e: probe of PrivateUsers=identity failed for another reason: $out" >&2; return 1 ;; esac
+    # systemd exits a unit with 217/USER when PrivateUsers= fails; under load the journal line with the reason can be missing from the last five.
+    case $out in *"Failed to set up user namespacing"* | *"status=217/USER"*) ;; *) echo "e2e: probe of PrivateUsers=identity failed for another reason: $out" >&2; return 1 ;; esac
     mkdir -p /etc/systemd/system/custodio.service.d
     printf '[Service]\nPrivateUsers=yes\n' > /etc/systemd/system/custodio.service.d/container-uidmap.conf
     echo "e2e: this container cannot write the identity uid map; custodio.service runs with PrivateUsers=yes here"

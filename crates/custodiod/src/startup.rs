@@ -16,6 +16,7 @@ use crate::credentials::BusCredentials;
 use crate::creds::Credentials;
 use crate::dbus::{BUS_NAME, Custodio, OBJECT_PATH};
 use crate::polkit::PolkitAuthorizer;
+use crate::remembered::Remembered;
 use crate::storage::Diagnosis;
 use crate::store::{KeyStore, LegacyEntry, StoreError};
 use crate::tpm::TpmAccess;
@@ -108,6 +109,24 @@ pub async fn start<F>(
 where
     F: Future<Output = zbus::Result<Connection>>,
 {
+    let sources = (key_credentials, tpm, Remembered::new());
+    start_sharing(store, connect, journal, sources, classify).await
+}
+
+/// [`start`] with the remembered approvals given, so the snap socket can use the same table as the bus.
+///
+/// # Errors
+/// As [`start`].
+pub async fn start_sharing<F>(
+    store: Arc<KeyStore>,
+    connect: F,
+    journal: Arc<dyn AuditSink>,
+    (key_credentials, tpm, remembered): (Arc<dyn Credentials>, Arc<dyn TpmAccess>, Arc<Remembered>),
+    classify: impl FnOnce() -> Diagnosis,
+) -> Result<Connection, StartError>
+where
+    F: Future<Output = zbus::Result<Connection>>,
+{
     purge_legacy(&store, journal.as_ref()).map_err(StartError::Purge)?;
     let diagnosis = classify();
     let storage = diagnosis.storage();
@@ -128,6 +147,7 @@ where
     .with_app_id_source(CgroupAppIdSource::new())
     .with_key_credentials(key_credentials)
     .with_tpm(tpm)
+    .with_remembered(remembered)
     .with_state_storage(diagnosis);
     connection
         .object_server()
