@@ -38,6 +38,7 @@
 - *(F243)* Point install.md at the moved browsers page and check its links
 - *(F244)* Add the RSA path and the gdbus batch call to the M9 manual steps
 - *(harness)* Remove the temporary files of killed tests after just mutants
+- *(e2e)* Let the cases run programs from /tmp under docker
 
 ### 📚 Documentation
 
