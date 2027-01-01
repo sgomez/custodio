@@ -354,10 +354,14 @@ mutants *args:
     #!/usr/bin/env bash
     set -uo pipefail
     # cargo-mutants does not create the parent of --output, missing on a fresh checkout. It copies the tree once per
-    # job into TMPDIR and builds there: under target/, not in /tmp, which is small. The tests keep the caller's
-    # TMPDIR: a socket path under target/ is longer than SUN_LEN.
+    # job into TMPDIR and builds there: under target/, not in /tmp, which is small. The tests get a directory in the
+    # caller's TMPDIR (a socket path under target/ is longer than SUN_LEN), removed at the end: the tests killed when a
+    # mutant is caught leave millions of files, and `creds::no_plaintext_outside_memory` walks them all in `coverage`.
     mkdir -p target/mutants-tmp
-    printf '[env]\nTMPDIR = { value = "%s", force = true }\n' "${TMPDIR:-/tmp}" > target/mutants-env.toml
+    tests_tmp=$(mktemp -d "${TMPDIR:-/tmp}/m.XXXXXX") || exit 1
+    chmod 755 "$tests_tmp" # the creds tests reach a socket in it as another uid
+    trap 'chmod -R u+rwX "$tests_tmp" 2>/dev/null; rm -rf "$tests_tmp"' EXIT
+    printf '[env]\nTMPDIR = { value = "%s", force = true }\n' "$tests_tmp" > target/mutants-env.toml
     export TMPDIR="$PWD/target/mutants-tmp"
     export NEXTEST_PROFILE=mutants # .config/nextest.toml
     # A wedged cargo build otherwise hangs the run: the test timeout does not cover builds.
