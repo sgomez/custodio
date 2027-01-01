@@ -1,4 +1,4 @@
-## [0.11.0] - 2026-12-31
+## [0.11.0] - 2027-01-01
 
 ### 🚀 Features
 
@@ -37,6 +37,7 @@
 - *(F239)* Make the e2e steps robust when six runs share one host
 - *(F243)* Point install.md at the moved browsers page and check its links
 - *(F244)* Add the RSA path and the gdbus batch call to the M9 manual steps
+- *(harness)* Remove the temporary files of killed tests after just mutants
 
 ### 📚 Documentation
 
